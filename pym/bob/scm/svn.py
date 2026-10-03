@@ -182,7 +182,7 @@ class SvnScm(Scm):
     def isDeterministic(self):
         return str(self.__revision).isnumeric()
 
-    def hasJenkinsPlugin(self):
+    def _hasJenkinsPlugin(self):
         # The Jenkins plugin does not support mirrors. Fall back to direct
         # execution in this case.
         if self.__getPreMirrors() or self.__getFallbackMirrors():

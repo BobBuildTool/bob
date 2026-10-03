@@ -626,29 +626,19 @@ class CoreCheckoutStep(CoreStep):
             isValid = (checkout[1] is not None) or bool(self.scmList)
 
             # Validate all SCM paths. Only relative paths are allowed. If they
-            # overlap, the following rules must apply:
-            #  1. Deeper paths must be checked out later.
-            #     -> required for initial checkout to work
-            #  2. A Jenkins native SCM (e.g. git) must not overlap with a
-            #     previous non-native SCM.
-            #     -> required because SCM plugins are running before scripts on
-            #        Jenkins jobs
+            # overlap, deeper paths must be checked out later. This is
+            # required for the initial checkout to work.
             knownPaths = []
             for s in self.scmList:
                 p = s.getDirectory()
                 if isAbsPath(p):
                     raise ParseError("SCM paths must be relative! Offending path: " + p)
-                for knownPath, knownHasJenkins in knownPaths:
+                for knownPath in knownPaths:
                     if isPrefixPath(p, knownPath):
                         raise ParseError("SCM path '{}' obstructs '{}'."
                                             .format(p, knownPath),
                                          help="Nested SCMs must be specified in a upper-to-lower directory order.")
-                    if isPrefixPath(knownPath, p) and s.hasJenkinsPlugin() and not knownHasJenkins:
-                        raise ParseError("SCM path '{}' cannot be checked out after '{}' in Jenkins jobs"
-                                            .format(p, knownPath),
-                                         help="SCM plugins always run first in a Jenkins job but the SCM in '{}' does not have a native Jenkins plugin."
-                                                .format(knownPath))
-                knownPaths.append((p, s.hasJenkinsPlugin()))
+                knownPaths.append(p)
         else:
             isValid = False
             self.scmList = []
@@ -684,8 +674,26 @@ class CoreCheckoutStep(CoreStep):
     def getPreRunCmds(self):
         return [s.getProperties(False) for s in self.scmList]
 
+    def getJenkinsPluginScms(self):
+        """Return the SCMs that are checked out by a Jenkins plugin.
+
+        SCM plugins always run before the checkout script of a Jenkins job.
+        An SCM that is nested below an SCM without plugin must thus be
+        checked out by the script too, even if it has a plugin.
+        """
+        ret = []
+        scriptPaths = []
+        for s in self.scmList:
+            p = s.getDirectory()
+            if s.hasJenkinsPlugin() and not any(isPrefixPath(k, p) for k in scriptPaths):
+                ret.append(s)
+            else:
+                scriptPaths.append(p)
+        return ret
+
     def getJenkinsPreRunCmds(self):
-        return [ s.getProperties(True) for s in self.scmList if not s.hasJenkinsPlugin() ]
+        plugins = self.getJenkinsPluginScms()
+        return [ s.getProperties(True) for s in self.scmList if s not in plugins ]
 
     def getSetupScript(self):
         return self.corePackage.recipe.checkoutSetupScript
@@ -719,7 +727,7 @@ class CoreCheckoutStep(CoreStep):
 class CheckoutStep(Step):
     def getJenkinsXml(self, config):
         return [ s.asJenkins(self.getWorkspacePath(), config)
-                 for s in self._coreStep.scmList if s.hasJenkinsPlugin() ]
+                 for s in self._coreStep.getJenkinsPluginScms() ]
 
     def getScmList(self):
         return self._coreStep.scmList

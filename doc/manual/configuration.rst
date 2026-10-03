@@ -1081,10 +1081,10 @@ relative path in ``dir`` to checkout to this directory.
 Special care must be taken if SCMs are nested, that is the ``dir`` attribute of
 one SCM is a subdirectory of another. Bob requires that the SCM with the upper
 directory has to be in the list before the SCMs that are checked out into
-subdirectories. Additionally, SCMs that are natively supported by Jenkins
-plugins (git, svn), cannot be nested into the other SCMs (cvs, import, url).
-The reason is that Jenkins SCM plugins always execute before anything else in a
-Jenkins job.
+subdirectories. Jenkins SCM plugins always execute before anything else in a
+Jenkins job. SCMs that are natively supported by Jenkins plugins (git, svn)
+therefore do not use their plugin if they are nested into an SCM that does not
+use a plugin (e.g. cvs, import, url or an SCM with ``patches``).
 
 By using ``if`` you can selectively enable or disable a particular SCM using
 either a string or a expression. In case a string is given to the ``if``-keyword

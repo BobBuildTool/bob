@@ -498,7 +498,15 @@ class Scm(metaclass=ABCMeta):
         return None
 
     def hasJenkinsPlugin(self):
-        """Does this SCM use a Jenins plugin?"""
+        """Does this SCM use a Jenkins plugin?
+
+        SCMs with patches never use a plugin. The plugins do not know about
+        the patches and cannot remove them before updating a workspace.
+        """
+        return self.__patches is None and self._hasJenkinsPlugin()
+
+    def _hasJenkinsPlugin(self):
+        """Does this SCM have a Jenkins plugin?"""
         return False
 
     @abstractmethod

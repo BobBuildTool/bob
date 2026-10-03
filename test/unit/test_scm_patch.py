@@ -100,6 +100,11 @@ class RecreatingScm(DummyScm):
             f.write('old\n')
 
 
+class PluginScm(DummyScm):
+    def _hasJenkinsPlugin(self): return True
+    def asJenkins(self, workPath, config): return 'plugin'
+
+
 class Invoker:
     def __init__(self, workspace):
         self.workspace = workspace
@@ -752,6 +757,21 @@ class TestScmPatches(TestCase):
         self.assertIsNone(self.patchStatus())
         with open(os.path.join(self.workspace, 'src', 'message')) as f:
             self.assertEqual(f.read(), 'old\n')
+
+    def testJenkinsUsesSerializedPreRunOverlay(self):
+        """Jenkins jobs carry the content of the patches"""
+        self.writePatch('--- a/message\n+++ b/message\n@@ -1 +1 @@\n-old\n+first\n')
+        scm = self.scm([{'file': 'change.patch'}])
+        self.assertFalse(scm.hasJenkinsPlugin())
+        self.assertIn('__data', scm.getProperties(True)['patches'][0])
+
+    def testJenkinsPluginIsNotUsedWithPatches(self):
+        """SCMs with patches are not checked out by a Jenkins plugin"""
+        self.writePatch('--- a/message\n+++ b/message\n@@ -1 +1 @@\n-old\n+first\n')
+        self.assertTrue(PluginScm(self.recipe, None).hasJenkinsPlugin())
+        self.assertFalse(PluginScm(self.recipe, [{'file': 'change.patch'}]).hasJenkinsPlugin())
+        self.assertTrue(self.gitScm().hasJenkinsPlugin())
+        self.assertFalse(self.gitScm([{'file': 'change.patch'}]).hasJenkinsPlugin())
 
     def applyOverlay(self, patches):
         """Apply the patches like a previous checkout did."""

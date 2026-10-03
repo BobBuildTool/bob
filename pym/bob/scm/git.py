@@ -872,7 +872,7 @@ class GitScm(Scm):
         return bool(self.__tag) or bool(self.__commit) or \
                 bool(not self.__rebase and self.__ref)
 
-    def hasJenkinsPlugin(self):
+    def _hasJenkinsPlugin(self):
         # Cloning a subset of submodules is not supported by the Jenkins
         # git-plugin. Fall back to our implementation in this case.
         return not isinstance(self.__submodules, list)

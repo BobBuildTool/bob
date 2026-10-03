@@ -244,8 +244,9 @@ Jenkins:
 5. The affected job(s) are built. Once finished, all dependent jobs will be
    automatically triggered.
 
-Because cvs and url SCMs do not use Jenkins plugins to fetch the sources,
-there is currently no automatic CI build possible with these SCMs. Such jobs
+Because cvs and url SCMs, as well as SCMs with patches, do not use Jenkins
+plugins to fetch the sources, there is currently no automatic CI build possible
+with these SCMs. Such jobs
 need to be triggered by other means if the sources are changed.
 
 Artifact handling
