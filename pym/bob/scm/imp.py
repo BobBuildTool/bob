@@ -8,6 +8,7 @@ from ..stringparser import IfExpression
 from ..tty import stepAction, INFO, TRACE, WARNING
 from ..utils import asHexStr, hashDirectory, emptyDirectory, tarfileOpen
 from .scm import Scm, ScmAudit
+from .patch import PATCHES_SCHEMA
 import base64
 import functools
 import io
@@ -303,6 +304,7 @@ class ImportScm(Scm):
 
     DEFAULTS = {
         schema.Optional('dir') : str,
+        schema.Optional('patches') : PATCHES_SCHEMA,
         schema.Optional('prune') : bool,
         schema.Optional('recipeRelative') : bool,
         schema.Optional('pruneEmptyDirs') : bool,
@@ -367,6 +369,8 @@ class ImportScm(Scm):
 
     async def _invoke(self, invoker, workspaceCreated):
         dest = invoker.joinPath(self.__dir)
+        if os.path.isdir(dest):
+            await self._prepareUpdate(invoker)
         os.makedirs(dest, exist_ok=True)
         if self.__prune: emptyDirectory(dest)
         if self.__data is None:
@@ -445,6 +449,7 @@ class ImportAudit(ScmAudit):
         'url' : str,
         schema.Optional('filter') : [str],
         schema.Optional('pruneEmptyDirs') : bool,
+        schema.Optional('patches') : [dict],
     })
 
     async def _scanDir(self, workspace, dir, extra):

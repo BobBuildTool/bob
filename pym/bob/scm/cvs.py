@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from .scm import Scm, ScmTaint, ScmStatus
+from .patch import PATCHES_SCHEMA
 import re
 import schema
 import os
@@ -12,7 +13,8 @@ import subprocess
 class CvsScm(Scm):
 
     DEFAULTS = {
-        schema.Optional('dir') : str
+        schema.Optional('dir') : str,
+        schema.Optional('patches') : PATCHES_SCHEMA,
     }
 
     __SCHEMA = {
@@ -73,7 +75,9 @@ class CvsScm(Scm):
             rootarg=self.__cvsroot
         revarg = ["-r", "{rev}".format(rev=self.__rev)] if self.__rev != None else ["-A"]
 
-        if not os.path.isdir(invoker.joinPath(self.__dir, "CVS")):
+        if os.path.isdir(invoker.joinPath(self.__dir, "CVS")):
+            await self._prepareUpdate(invoker)
+        else:
             # Workaround: CVS 1.12.13 refuses to checkout with '-d .' when using remote access
             #   cvs checkout: existing repository /home/stefan/cvsroot does not match /home/stefan/cvsroot/cxxtest
             #   cvs checkout: ignoring module cxxtest
@@ -109,6 +113,9 @@ class CvsScm(Scm):
         # don't know whether the given revision (if any) refers to a
         # tag or branch.
         return False
+
+    def _getMetadataIgnores(self):
+        return (['CVS'], [])
 
     def _status(self, workspacePath):
         # Check directories

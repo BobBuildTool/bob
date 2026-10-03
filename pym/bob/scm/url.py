@@ -11,6 +11,7 @@ from ..utils import asHexStr, hashFile, removeUserFromUrl, replacePath, \
 from ..webdav import WebDav, WebdavError, WebdavAlreadyExistsError, \
         WebdavNotFoundError, WebdavNotModifiedError
 from .scm import Scm, ScmAudit
+from .patch import PATCHES_SCHEMA
 from http.client import HTTPException
 from abc import abstractmethod
 import asyncio
@@ -169,11 +170,18 @@ class Extractor():
         self.strip = strip
         self.separateDownload = separateDownload
 
-    async def _extract(self, cmds, invoker, dirCreated, stdout=None):
+    def _getCanaryPath(self, invoker):
         destination = self.getCompressedFilePath(invoker)
         (destDir, destFile) = os.path.split(destination)
-        canary = os.path.join(destDir, "."+destFile+".extracted")
-        if dirCreated or isYounger(destination, canary):
+        return os.path.join(destDir, "."+destFile+".extracted")
+
+    def needsExtraction(self, invoker, dirCreated):
+        return dirCreated or isYounger(self.getCompressedFilePath(invoker),
+                                       self._getCanaryPath(invoker))
+
+    async def _extract(self, cmds, invoker, dirCreated, stdout=None):
+        canary = self._getCanaryPath(invoker)
+        if self.needsExtraction(invoker, dirCreated):
             for cmd in cmds:
                 if callable(cmd):
                     # Native extraction in Python
@@ -350,6 +358,7 @@ class UrlScm(Scm):
     DEFAULTS = {
         **__DEFAULTS,
         schema.Optional('dir') : str,
+        schema.Optional('patches') : PATCHES_SCHEMA,
     }
 
     SCHEMA = schema.Schema({
@@ -844,6 +853,8 @@ class UrlScm(Scm):
 
         # Run optional extractors
         if extractor is not None:
+            if not workspaceCreated and extractor.needsExtraction(invoker, workspaceCreated):
+                await self._prepareUpdate(invoker)
             await extractor.extract(invoker, workspaceCreated)
 
     def _asDigestScript(self):
@@ -929,6 +940,7 @@ class UrlAudit(ScmAudit):
             'value' : str
         },
         schema.Optional('url') : str, # Added in Bob 0.16
+        schema.Optional('patches') : [dict],
     })
 
     async def _scanDir(self, workspace, dir, extra):

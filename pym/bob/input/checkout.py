@@ -7,6 +7,7 @@
 
 from ..errors import ParseError
 from ..scm import getScm, SYNTHETIC_SCM_PROPS
+from ..scm.patch import resolvePatches, substitutePatches
 import hashlib
 import schema
 
@@ -17,6 +18,8 @@ def Scm(spec, env, overrides, recipeSet):
             return env.substitute(v, "checkoutSCM::"+k)
         elif isinstance(v, dict):
             return { k1 : _substitute(k+"::"+k1, v1) for (k1, v1) in v.items() }
+        elif k == 'patches':
+            return substitutePatches(v, lambda p: env.substitute(p, "checkoutSCM::patches"))
         else:
             return v
 
@@ -42,6 +45,10 @@ def Scm(spec, env, overrides, recipeSet):
     # apply scmDefaults
     for k, v in recipeSet.scmDefaults().get(spec['scm'], {}).items():
         spec.setdefault(k, v)
+
+    # Read the patches now that all overrides were applied
+    if spec.get('patches'):
+        spec['patches'] = resolvePatches(spec['recipe'], spec['patches'], recipeSet)
 
     # create scm instance
     return getScm(spec, matchedOverrides, recipeSet)

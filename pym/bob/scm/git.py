@@ -8,6 +8,7 @@ from ..stringparser import isTrue, IfExpression
 from ..tty import WarnOnce, stepAction, INFO, TRACE, WARNING
 from ..utils import check_output, joinLines, run, removeUserFromUrl
 from .scm import Scm, ScmAudit, ScmStatus, ScmTaint
+from .patch import PATCHES_SCHEMA
 from shlex import quote
 from textwrap import dedent, indent
 from xml.etree import ElementTree
@@ -91,6 +92,7 @@ class GitScm(Scm):
     DEFAULTS = {
         **__DEFAULTS,
         schema.Optional('dir') : str,
+        schema.Optional('patches') : PATCHES_SCHEMA,
     }
 
     SCHEMA = schema.Schema({
@@ -354,6 +356,9 @@ class GitScm(Scm):
         else:
             branchExists = False
 
+        if headValid:
+            await self._prepareUpdate(invoker)
+
         if not headValid or not branchExists:
             # New checkout or branch does not exist yet. That's easy...
             await invoker.checkCommand(["git", "checkout",
@@ -416,6 +421,8 @@ class GitScm(Scm):
                         invoker.fail("Plain git-fetch in", self.__dir,
                             "did not download the requested commit and the explicit fetch failed!",
                             returncode=ok)
+            if head == 0:
+                await self._prepareUpdate(invoker)
             await invoker.checkCommand(["git", "checkout", "-q", "--no-recurse-submodules",
                 self.__commit if self.__commit else "tags/"+self.__tag], cwd=self.__dir)
             # FIXME: will not be called again if interrupted!
@@ -437,12 +444,19 @@ class GitScm(Scm):
             await invoker.checkCommand(fetchCmd, retries=self.__retries, cwd=self.__dir)
             fetchHead = await invoker.checkOutputCommand(["git", "rev-parse", "FETCH_HEAD"],
                                                          cwd=self.__dir)
-            if self.__rebase and oldUpstreamCommit:
+            if head == 0 and not switch and self.__rebase and fetchHead == oldUpstreamCommit:
+                # Upstream did not move. Nothing to rebase.
+                pass
+            elif self.__rebase and oldUpstreamCommit:
+                if head == 0:
+                    await self._prepareUpdate(invoker)
                 await invoker.checkCommand(
                     ["git", "-c", "submodule.recurse=0", "rebase", "--onto",
                      fetchHead, oldUpstreamCommit],
                     cwd=self.__dir)
             else:
+                if head == 0:
+                    await self._prepareUpdate(invoker)
                 await invoker.checkCommand(["git", "checkout", "-q", "--no-recurse-submodules",
                     fetchHead], cwd=self.__dir)
 
@@ -472,6 +486,7 @@ class GitScm(Scm):
         elif switch:
             # We're switching the ref. There we will actively change the branch which
             # is normally forbidden.
+            await self._prepareUpdate(invoker)
             if await invoker.callCommand(["git", "show-ref", "-q", "--verify",
                                           "refs/heads/" + self.__branch],
                                          cwd=self.__dir):
@@ -489,10 +504,26 @@ class GitScm(Scm):
         elif (await invoker.checkOutputCommand(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=self.__dir)) == self.__branch:
             # pull only if on original branch
             preUpdate = await self.__updateSubmodulesPre(invoker)
-            await self.__forwardBranch(invoker, oldUpstreamCommit)
+            if await self.__upstreamMoved(invoker, oldUpstreamCommit):
+                await self._prepareUpdate(invoker)
+                await self.__forwardBranch(invoker, oldUpstreamCommit)
             await self.__updateSubmodulesPost(invoker, preUpdate)
         else:
             invoker.warn("Not updating", self.__dir, "because branch was changed manually...")
+
+    async def __upstreamMoved(self, invoker, oldUpstreamCommit):
+        """Check if forwarding the branch would change anything."""
+        upstream = "refs/remotes/origin/" + self.__branch
+        if self.__rebase:
+            if oldUpstreamCommit is None:
+                return True # unknown -> must rebase
+            newUpstreamCommit = await invoker.checkOutputCommand(
+                ["git", "rev-parse", "--verify", "-q", upstream], cwd=self.__dir)
+            return newUpstreamCommit != oldUpstreamCommit
+        else:
+            # Fast-forward is a no-op if upstream is already contained.
+            return (await invoker.callCommand(["git", "merge-base", "--is-ancestor",
+                                               upstream, "HEAD"], cwd=self.__dir)) != 0
 
     async def __forwardBranch(self, invoker, oldUpstreamCommit):
         if self.__rebase:
@@ -863,6 +894,9 @@ class GitScm(Scm):
             raise BuildError("Error calling git: " + str(e))
         return output.strip() if strip else output
 
+    def _getMetadataIgnores(self):
+        return ([], ['.git'])
+
     def __statusModified(self, workspacePath, status, prefix, *args):
         """Add the modifications that 'git status' reports.
 
@@ -1104,6 +1138,7 @@ class GitAudit(ScmAudit):
         'commit' : str,
         'description' : str,
         'dirty' : bool,
+        schema.Optional('patches') : [dict],
         schema.Optional('submodules') : schema.Or(bool, [str]),
         schema.Optional('recurseSubmodules') : bool,
     })

@@ -7,6 +7,7 @@ from ..errors import BuildError
 from ..stringparser import IfExpression
 from ..utils import joinLines, check_output
 from .scm import Scm, ScmAudit, ScmTaint, ScmStatus
+from .patch import PATCHES_SCHEMA
 from shlex import quote
 from textwrap import indent
 import os, os.path
@@ -31,6 +32,7 @@ class SvnScm(Scm):
     DEFAULTS = {
         **__DEFAULTS,
         schema.Optional('dir') : str,
+        schema.Optional('patches') : PATCHES_SCHEMA,
     }
 
     SCHEMA = schema.Schema({
@@ -115,6 +117,7 @@ class SvnScm(Scm):
 
         if os.path.isdir(invoker.joinPath(self.__dir, ".svn")):
             if "/tags/" not in self.__url:
+                await self._prepareUpdate(invoker)
                 await invoker.checkCommand(["svn", "up"] + options, cwd=self.__dir)
         else:
             err = None
@@ -201,6 +204,9 @@ class SvnScm(Scm):
             raise BuildError("Error calling svn: " + str(e))
         return output.strip()
 
+    def _getMetadataIgnores(self):
+        return ([], ['.svn'])
+
     # The 'item' of the status of an entry tells if files are modified. Some
     # of them modify the meta data too. Unknown items modify both.
     UNMODIFIED_ITEMS = frozenset(('normal', 'none', 'external', 'ignored'))
@@ -282,7 +288,8 @@ class SvnAudit(ScmAudit):
         'repository' : {
             'root' : str,
             'uuid' : str
-        }
+        },
+        schema.Optional('patches') : [dict],
     })
 
     async def _scanDir(self, workspace, dir, extra):

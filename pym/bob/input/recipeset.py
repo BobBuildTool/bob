@@ -715,6 +715,9 @@ class RecipeSet:
     def loadBinary(self, path):
         return self.__inputFiles.loadBinary(path)
 
+    def globFiles(self, pattern):
+        return self.__inputFiles.globFiles(pattern)
+
     def loadYaml(self, path, schema, default={}, preValidate=lambda x: None):
         return self.__inputFiles.loadYaml(path, schema, default, preValidate)
 
@@ -1025,6 +1028,15 @@ class RecipeSet:
 
     def __parseUserConfig(self, fileName):
         cfg = self.loadYaml(fileName, self.__userConfigSchema)
+        if "scmOverrides" in cfg:
+            # Patches are relative to the config file, not to the recipe.
+            # They are made absolute after string substitution.
+            patchDir = os.path.abspath(os.path.dirname(fileName))
+            cfg["scmOverrides"] = [
+                dict(o, **{ScmOverride.PATCH_DIR : patchDir})
+                if "patches" in o.get("set", {}) else o
+                for o in cfg["scmOverrides"]
+            ]
         # merge settings by priority
         for (name, value) in sorted(cfg.items(), key=lambda i: self.__settings[i[0]].priority):
             self.__settings[name].merge(value)
