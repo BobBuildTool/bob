@@ -195,7 +195,10 @@ class Artifact:
         scm = Artifact.SCMS.get(name)
         if scm is None:
             raise BuildError("Cannot handle SCM: " + name)
-        self.__data['scms'].append((await scm.fromDir(workspace, dir, extra)).dump())
+        data = (await scm.fromDir(workspace, dir, extra)).dump()
+        if 'patches' in extra:
+            data['patches'] = extra['patches']
+        self.__data['scms'].append(data)
         self.__invalidateId()
 
     def addTool(self, name, toolId):
@@ -400,4 +403,3 @@ class Audit:
         audit = Audit.fromFile(arg)
         self.__merge(audit)
         self.__artifact.addArg(audit.getId())
-

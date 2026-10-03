@@ -235,6 +235,40 @@ url
             "url" : "https://example.test/author.txt",
         }
 
+If the SCM has :ref:`patches <configuration-recipes-scm>`, the record holds
+an additional ``patches`` key. It lists the applied patches in the order in
+which they were applied. Each entry records the ``path`` of the patch file as
+given in the recipe or configuration file, the ``strip`` level, the SHA1
+digest of the patch (``digestSHA1``) and the complete patch content as base64
+encoded string (``data``). The record of the SCM describes the original
+sources. Together with the patches it holds all information that is needed to
+recreate the patched sources, even if the patch files are not available
+anymore.
+
+Example::
+
+    {
+        "commit": "6e986014563b70ecd867fb6a6e1adeb408f63dd6",
+        "description": "v0.11.0-59-g6e98601-dirty",
+        "dir": "src",
+        "dirty": true,
+        "patches": [
+            {
+                "data": "LS0tIGEvbWVzc2FnZQorKysgYi9tZXNzYWdlCkBAIC0xICsxIEBACi1vbGQKK25ldwo=",
+                "digestSHA1": "26757e19e155ba9db17ef173e980dff4a18d7f2c",
+                "path": "patches/0001-fix-build.patch",
+                "strip": 1
+            }
+        ],
+        "remotes": {
+            "origin": "git@github.com:BobBuildTool/bob.git"
+        },
+        "type": "git"
+    }
+
+Note that the git and svn SCMs report a dirty tree because of the applied
+patches.
+
 
 Meta data
 ~~~~~~~~~

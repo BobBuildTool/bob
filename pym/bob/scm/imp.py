@@ -8,7 +8,7 @@ from ..stringparser import IfExpression
 from ..tty import stepAction, INFO, TRACE, WARNING
 from ..utils import asHexStr, hashDirectory, emptyDirectory, tarfileOpen
 from .scm import Scm, ScmAudit
-from .patch import PATCHES_SCHEMA
+from .patch import AUDIT_PATCHES_SCHEMA, PATCHES_SCHEMA
 import base64
 import functools
 import io
@@ -449,7 +449,7 @@ class ImportAudit(ScmAudit):
         'url' : str,
         schema.Optional('filter') : [str],
         schema.Optional('pruneEmptyDirs') : bool,
-        schema.Optional('patches') : [dict],
+        schema.Optional('patches') : AUDIT_PATCHES_SCHEMA,
     })
 
     async def _scanDir(self, workspace, dir, extra):

@@ -44,6 +44,14 @@ PATCHES_SCHEMA = [schema.Or(str, schema.Schema({
     schema.Optional('strip') : int,
 }))]
 
+# The patches as recorded in the audit trail. See getManifest().
+AUDIT_PATCHES_SCHEMA = [schema.Schema({
+    'path' : str,
+    'strip' : int,
+    'digestSHA1' : str,
+    'data' : str,
+})]
+
 
 # Directory next to the workspace that holds the hash caches of the patched
 # directories.
@@ -124,7 +132,8 @@ class _Patch:
 
     def asManifestEntry(self):
         return {'path': self.name, 'strip': self.strip,
-                'digestSHA1': self.digest}
+                'digestSHA1': self.digest,
+                'data': base64.b64encode(self.data).decode('ascii')}
 
     async def run(self, invoker, directory, reverse=False):
         """Apply (or reverse) the patch with GNU patch.
@@ -466,7 +475,13 @@ class PatchOverlay:
             for patch in self.__patches)
 
     def getManifest(self):
-        """Return serializable manifest data, e.g. for audit records."""
+        """Return serializable manifest data for audit records.
+
+        The list holds the patches in the order they are applied. Each entry
+        includes the (base64 encoded) content of the patch. Together with the
+        audit record of the SCM, this is enough to recreate the patched
+        sources.
+        """
         return [patch.asManifestEntry() for patch in self.__patches]
 
     async def apply(self, invoker, directory, isPristine, fingerprint):

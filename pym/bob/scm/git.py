@@ -8,7 +8,7 @@ from ..stringparser import isTrue, IfExpression
 from ..tty import WarnOnce, stepAction, INFO, TRACE, WARNING
 from ..utils import check_output, joinLines, run, removeUserFromUrl
 from .scm import Scm, ScmAudit, ScmStatus, ScmTaint
-from .patch import PATCHES_SCHEMA
+from .patch import AUDIT_PATCHES_SCHEMA, PATCHES_SCHEMA
 from shlex import quote
 from textwrap import dedent, indent
 from xml.etree import ElementTree
@@ -1138,7 +1138,7 @@ class GitAudit(ScmAudit):
         'commit' : str,
         'description' : str,
         'dirty' : bool,
-        schema.Optional('patches') : [dict],
+        schema.Optional('patches') : AUDIT_PATCHES_SCHEMA,
         schema.Optional('submodules') : schema.Or(bool, [str]),
         schema.Optional('recurseSubmodules') : bool,
     })

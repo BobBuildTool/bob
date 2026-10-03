@@ -7,7 +7,7 @@ from ..errors import BuildError
 from ..stringparser import IfExpression
 from ..utils import joinLines, check_output
 from .scm import Scm, ScmAudit, ScmTaint, ScmStatus
-from .patch import PATCHES_SCHEMA
+from .patch import AUDIT_PATCHES_SCHEMA, PATCHES_SCHEMA
 from shlex import quote
 from textwrap import indent
 import os, os.path
@@ -289,7 +289,7 @@ class SvnAudit(ScmAudit):
             'root' : str,
             'uuid' : str
         },
-        schema.Optional('patches') : [dict],
+        schema.Optional('patches') : AUDIT_PATCHES_SCHEMA,
     })
 
     async def _scanDir(self, workspace, dir, extra):

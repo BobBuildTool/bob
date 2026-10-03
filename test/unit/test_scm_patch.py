@@ -732,7 +732,11 @@ class TestScmPatches(TestCase):
         patched = self.gitScm([{'file': 'change.patch'}])
         self.assertTrue(patched.asDigestScript().startswith(
             plain.asDigestScript() + ' patch-format '))
-        self.assertEqual(patched.getAuditSpec()[2]['patches'][0]['path'], 'change.patch')
+        [manifest] = patched.getAuditSpec()[2]['patches']
+        self.assertEqual(manifest['path'], 'change.patch')
+        self.assertEqual(manifest['strip'], 1)
+        self.assertEqual(base64.b64decode(manifest['data']),
+                         b'--- a/message\n+++ b/message\n@@ -1 +1 @@\n-old\n+first\n')
         self.assertIn('__data', patched.getProperties(False)['patches'][0])
         self.assertNotIn('__data', patched.getProperties(False, True)['patches'][0])
 

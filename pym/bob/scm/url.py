@@ -11,7 +11,7 @@ from ..utils import asHexStr, hashFile, removeUserFromUrl, replacePath, \
 from ..webdav import WebDav, WebdavError, WebdavAlreadyExistsError, \
         WebdavNotFoundError, WebdavNotModifiedError
 from .scm import Scm, ScmAudit
-from .patch import PATCHES_SCHEMA
+from .patch import AUDIT_PATCHES_SCHEMA, PATCHES_SCHEMA
 from http.client import HTTPException
 from abc import abstractmethod
 import asyncio
@@ -940,7 +940,7 @@ class UrlAudit(ScmAudit):
             'value' : str
         },
         schema.Optional('url') : str, # Added in Bob 0.16
-        schema.Optional('patches') : [dict],
+        schema.Optional('patches') : AUDIT_PATCHES_SCHEMA,
     })
 
     async def _scanDir(self, workspace, dir, extra):
