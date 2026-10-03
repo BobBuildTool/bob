@@ -1095,6 +1095,97 @@ can use :ref:`bobpaths_string_literals` and :ref:`bobpaths_string_function_calls
 to express a condition (see :ref:`configuration-principle-booleans`). The SCM
 will only be considered if the condition passes.
 
+All checkout SCMs may declare an ordered ``patches`` list.  Bob applies these
+unified diffs after obtaining the SCM and before running the
+``checkoutScript``.  This makes the patch content part of the checkout
+identity, so changing a patch invalidates dependent artifacts.
+
+Each item names either one ``file``, a non-recursive ``files`` glob, or a
+simple quilt-style ``series`` file; blank lines and comments in a series are
+ignored.  Glob matches are applied in lexicographic order and an unmatched
+glob is an error.  ``strip`` defaults to 1::
+
+    patches:
+      - file: patches/0001-fix-build.patch
+      - files: patches/foo*.patch
+      - series: patches/series
+        strip: 1
+
+A plain string is a shortcut for a single ``file`` with the default ``strip``
+level::
+
+    patches:
+      - patches/0001-fix-build.patch
+      - patches/0002-fix-tests.patch
+
+Relative paths are relative to the directory of the recipe or class that
+declares the SCM. The entries of a ``series`` file are relative to the series
+file. Absolute paths and paths that point outside of the recipe directory are
+allowed too. If the ``patches`` are set by
+:ref:`configuration-config-scmOverrides`, relative paths are relative to the
+directory of the configuration file that holds the override instead. This
+allows to keep the patches next to a user supplied configuration file.
+
+The file names of ``file``, ``files`` and ``series`` are subject to
+:ref:`configuration-principle-subst`. Relative paths are resolved after the
+substitution. The content of a ``series`` file is not substituted::
+
+    patches:
+      - patches/${BOARD}/fix-build.patch
+
+The patches are applied with `GNU patch <https://savannah.gnu.org/projects/patch/>`_
+(version 2.7 or later), which must be installed on the host. Only unified diffs
+are accepted, including the extended headers of ``git diff`` (renames, copies
+and mode changes). Hunks must match without fuzz but may be found at an offset,
+which is reported. Line endings are not converted. A patch for files with CRLF
+line endings must have CRLF line endings too. Already applied (or reversed)
+patches, binary patches, context and ed-style diffs are rejected. GNU patch
+refuses file names that are absolute or contain ``..`` components, to create
+files that already exist and to modify symlinks.
+
+SCMs with patches never use a Jenkins plugin. The plugins do not know about the
+patches and could not update such a checkout. Bob checks out these SCMs in the
+job itself instead. Note that such jobs are not triggered automatically by
+changes of the respective repository.
+
+The SCM always operates on the pristine sources. If the checkout is run again
+(e.g. to update a ``git`` branch), the patches are kept as long as the SCM does
+not modify the existing checkout. Otherwise the patches are reversed before the
+SCM updates the sources and applied again afterwards. Note that ``svn``,
+``cvs`` and ``import`` SCMs always update an existing checkout, whereas ``git``
+and ``url`` SCMs only do so if the upstream sources changed.  Reversing the
+patches fails if local modifications conflict with them. The checkout is left
+untouched in this case.
+
+Bob records the applied patches, including their content, next to the
+workspace. If the patches are changed, added or removed, the recorded patches
+are reversed and the new ones are applied on the next checkout. The SCMs decide
+as usual whether the checkout can be updated in place or is moved to the attic.
+
+Cleanly applied patches are not reported as modification (``M`` flag) by
+:ref:`bob status <manpage-bob-status>` and ``--clean-checkout``. Only a fresh
+checkout or applying the patches (again) on unmodified sources clear the ``M``
+flag, though. The ``M`` flag is suppressed as long as the directory content
+matches the state after the patches were applied. Modifications of the SCM
+meta data (``I`` flag, e.g. staged changes of ``git`` or property changes of
+``svn``) are never suppressed and keep the ``M`` flag too. Because ``cvs``
+cannot tell deleted files apart from remote changes, patches that delete files
+keep the ``I`` and ``M`` flags of ``cvs`` checkouts. A modification that
+existed before the patches were applied
+again (e.g. because the patches changed or the SCM updated the checkout) stay
+reported, even if it is reverted later.  Files that are created in the patched
+directory are reported as modification, even if the SCM ignores them.
+
+Each patch is first checked with a dry-run, so a failing patch leaves the
+checkout untouched. If a later patch of the list fails, Bob reverses the
+patches that were already applied. The next checkout will try again to apply
+the (possibly corrected) patches. Should applying or removing the patches be
+interrupted, a patch fail despite the successful dry-run (e.g. because a file
+cannot be written) or the rollback fail, the state of the checkout is unknown.
+Bob refuses to update such a checkout and reports it as erroneous in ``bob
+status``. Use ``--clean-checkout`` to move it to the attic. A changed recipe
+that would update the checkout in place moves it to the attic too.
+
 Each SCM supports a number of specific attributes. See the description of each
 SCM below for the details. Additionally, the following synthetic attributes
 exist. They are generated internally and cannot be set in the recipe. They are
@@ -3437,6 +3528,20 @@ full environment of this package is available for substitution.
            pattern: '^${OLD_HOST}/(.*)\\.tgz\$'
            replacement: '${NEW_HOST}/\\1.tar.gz'
            substituteReplace: True
+
+The file names of ``patches`` (see :ref:`configuration-recipes-scm`) that are
+set by an override are relative to the configuration file that holds the
+override. They are not relative to the recipe of the matching SCM. The file
+names are substituted like the other ``set`` values before they are made
+absolute. A variable may thus hold an absolute path too::
+
+    scmOverrides:
+      -
+        match:
+          url: "*/zlib.git"
+        set:
+          patches:
+            - series: patches/zlib/series
 
 When an override is applied, the ``overridden`` property of the SCM is set to
 true. This property can be used with the ``matchScm`` function in package
