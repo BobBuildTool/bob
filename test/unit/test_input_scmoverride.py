@@ -4,11 +4,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from unittest import TestCase
+import os
 import yaml
 
 from bob.errors import ParseError
 from bob.scm import ScmOverride
 from bob.stringparser import Env
+
+# The config directory is always absolute in the native format. See
+# RecipeSet.__parseUserConfig().
+CONFIG_DIR = os.path.abspath("/config/dir")
 
 class TestScmOverride(TestCase):
 
@@ -286,6 +291,38 @@ class TestScmOverride(TestCase):
         })
         self.assertEqual(hash(o), hash(same))
         self.assertEqual(len({ o, same, other }), 2)
+
+    def testSetPatches(self):
+        """Patch file names are substituted. The strip level is kept."""
+        o = ScmOverride({ 'set' : { 'patches' : [
+            "${P}/a.patch",
+            { 'file' : "${P}/b.patch", 'strip' : 0 },
+            { 'series' : "${P}/series" },
+        ] } })
+        match, scm = o.mangle(self.scm, Env({"P" : "fixes"}))
+        self.assertEqual(scm['patches'], [
+            "fixes/a.patch",
+            { 'file' : "fixes/b.patch", 'strip' : 0 },
+            { 'series' : "fixes/series" },
+        ])
+
+    def testSetPatchesRelativeToConfig(self):
+        """Relative patches of user configs are made absolute after substitution"""
+        o = ScmOverride({ 'set' : { 'patches' : [ "${P}/a.patch" ] },
+                          ScmOverride.PATCH_DIR : CONFIG_DIR })
+        match, scm = o.mangle(self.scm, Env({"P" : "fixes"}))
+        self.assertEqual(scm['patches'], [ os.path.join(CONFIG_DIR, "fixes/a.patch") ])
+        absDir = os.path.abspath("/abs")
+        match, scm = o.mangle(self.scm, Env({"P" : absDir}))
+        self.assertEqual(scm['patches'], [ absDir + "/a.patch" ])
+
+        # The directory is part of the identity of the override
+        other = ScmOverride({ 'set' : { 'patches' : [ "${P}/a.patch" ] },
+                              ScmOverride.PATCH_DIR : "/other/dir" })
+        self.assertNotEqual(o, other)
+        restored = ScmOverride.__new__(ScmOverride)
+        restored.__setstate__(o.__getstate__())
+        self.assertEqual(o, restored)
 
     def testMangleNestedValue(self):
         """A nested dict value is injected verbatim into the matched SCM."""

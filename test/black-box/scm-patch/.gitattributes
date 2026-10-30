@@ -1,0 +1,4 @@
+# The patches must match the line endings of the checked out sources
+*.patch	text eol=lf
+series	text eol=lf
+import/*	text eol=lf

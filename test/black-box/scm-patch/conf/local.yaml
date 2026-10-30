@@ -1,0 +1,3 @@
+scmOverrides:
+    - match: {scm: git, dir: override}
+      set: {patches: [local.patch]}

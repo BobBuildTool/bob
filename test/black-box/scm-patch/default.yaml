@@ -1,0 +1,11 @@
+# Only applies to the "override" recipe
+scmOverrides:
+    - match:
+        scm: git
+        dir: override
+      set:
+        patches:
+            - file: override.patch
+
+require:
+    - test-fixture
