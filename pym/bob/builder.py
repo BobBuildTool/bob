@@ -775,13 +775,13 @@ cd {ROOT}
         return ret
 
     async def _generateAudit(self, step, depth, resultHash, buildId, executed=True):
-        auditPath = os.path.join(os.path.dirname(step.getWorkspacePath()), "audit.json.gz")
+        auditPath = step.getAuditWorkspacePath()
         if os.path.lexists(auditPath): removePath(auditPath)
         if not self.__audit:
             return None
 
         def auditOf(s):
-            return os.path.join(os.path.dirname(s.getWorkspacePath()), "audit.json.gz")
+            return s.getAuditWorkspacePath()
 
         metaDefines = self.__auditMeta.copy()
         metaDefines.update({
@@ -1619,7 +1619,7 @@ cd {ROOT}
         """
 
         prettyPackagePath = packageStep.getWorkspacePath()
-        auditPath = os.path.join(os.path.dirname(prettyPackagePath), "audit.json.gz")
+        auditPath = packageStep.getAuditWorkspacePath()
         packageDigest = packageStep.getVariantId()
         oldWasDownloaded, oldWasShared, oldInputLocation, oldInputBuildId = \
             dissectPackageInputState(BobState().getInputHashes(prettyPackagePath))
@@ -1717,7 +1717,7 @@ cd {ROOT}
             dissectPackageInputState(BobState().getInputHashes(prettyPackagePath))
         workspaceChanged = False
         wasDownloaded = False
-        audit = os.path.normpath(os.path.join(prettyPackagePath, "..", "audit.json.gz"))
+        audit = packageStep.getAuditWorkspacePath()
         packageDigest = packageStep.getVariantId()
 
         # prune directory if we previously downloaded/built something different
@@ -1806,7 +1806,7 @@ cd {ROOT}
         if (not self.__force) and (oldInputHashes == packageInputHashes):
             stepMessage(packageStep, "PACKAGE", "skipped (unchanged input for {})".format(prettyPackagePath),
                 SKIPPED, IMPORTANT)
-            audit = os.path.join(os.path.dirname(prettyPackagePath), "audit.json.gz")
+            audit = packageStep.getAuditWorkspacePath()
         else:
             with stepExec(packageStep, "PACKAGE", prettyPackagePath, (ALWAYS, NORMAL)) as fullAction:
                 # invalidate result because folder will be cleared
@@ -1851,7 +1851,7 @@ cd {ROOT}
         # If the audit trail is missing we do not want to install the package.
         # The audit trail would be broken and such packages are not uploaded
         # either.
-        if not os.path.exists(os.path.join(prettyPackagePath, "..", "audit.json.gz")):
+        if not os.path.exists(packageStep.getAuditWorkspacePath()):
             stepMessage(packageStep, "INSTALL", "skipped (no audit trail)",
                 SKIPPED, IMPORTANT)
             return audit
@@ -1859,7 +1859,7 @@ cd {ROOT}
         details = " to {}".format(self.__share.remoteName(buildId))
         with stepAction(packageStep, "INSTALL", prettyPackagePath, details=details) as a:
             sharedPath, wasInstalled = self.__share.installSharedPackage(
-                prettyPackagePath, buildId,
+                prettyPackagePath, packageStep.getAuditWorkspacePath(), buildId,
                 BobState().getResultHash(prettyPackagePath),
                 self.__useSharedPackages)
             if wasInstalled:
@@ -1870,7 +1870,7 @@ cd {ROOT}
         if self.__useSharedPackages:
             sharedWorkspace = os.path.join(sharedPath, "workspace")
             sharedAudit = os.path.join(sharedPath, "audit.json.gz")
-            auditPath = os.path.join(os.path.dirname(prettyPackagePath), "audit.json.gz")
+            auditPath = packageStep.getAuditWorkspacePath()
             removePath(prettyPackagePath)
             os.makedirs(os.path.dirname(prettyPackagePath), exist_ok=True)
             if canSymlink():

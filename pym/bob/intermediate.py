@@ -194,6 +194,24 @@ class StepIR(AbstractIR):
         else:
             return self.getWorkspacePath()
 
+    def getAuditWorkspacePath(self):
+        """Return the path of the audit trail next to the workspace."""
+        return os.path.join(os.path.dirname(self.getWorkspacePath()), "audit.json.gz")
+
+    def getAuditStoragePath(self):
+        """Return the path of the audit trail in the storage location.
+
+        For shared package steps this is the audit trail in the shared
+        location. For non-shared steps this is the same as
+        getAuditWorkspacePath().
+        """
+        return os.path.join(os.path.dirname(self.getStoragePath()), "audit.json.gz")
+
+    def getAuditExecPath(self, referrer=None):
+        """Return the execution path of the audit trail as seen from the
+        referrer. See getExecPath() for the meaning of the referrer."""
+        return os.path.join(os.path.dirname(self.getExecPath(referrer)), "audit.json.gz")
+
     def getSandbox(self):
         return self.mungeSandbox(self.__data['sandbox'])
 
