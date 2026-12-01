@@ -20,7 +20,8 @@ class TestLocalShare(TestCase):
         self.share = LocalShare({ 'path' : self.repo.name })
         self.pkg_tmp = TemporaryDirectory()
         self.pkg = self.pkg_tmp.name
-        with open(os.path.join(self.pkg, "audit.json.gz"), "wb") as f:
+        self.auditPath = os.path.join(self.pkg, "audit.json.gz")
+        with open(self.auditPath, "wb") as f:
             pass
         self.workspace = os.path.join(self.pkg, "workspace")
         os.mkdir(self.workspace)
@@ -40,7 +41,7 @@ class TestLocalShare(TestCase):
         with patch('bob.share.warnEscapedHardLink') as warning:
             warning.show = MagicMock()
             bid = b'a'*20
-            self.share.installSharedPackage(self.workspace, bid, hashDirectory(self.workspace), False)
+            self.share.installSharedPackage(self.workspace, self.auditPath, bid, hashDirectory(self.workspace), False)
             warning.show.assert_not_called()
 
         sharePath = self.share._LocalShare__buildPath(bid)
@@ -65,12 +66,12 @@ class TestLocalShare(TestCase):
         with patch('bob.share.warnEscapedHardLink') as warning:
             warning.show = MagicMock()
             bid = b'a'*20
-            self.share.installSharedPackage(self.workspace, bid, hashDirectory(self.workspace), False)
+            self.share.installSharedPackage(self.workspace, self.auditPath, bid, hashDirectory(self.workspace), False)
             warning.show.assert_called()
 
     def testInstallCorrupted(self):
         """Changes to the hash sum at the destination are detected"""
         with self.assertRaises(BuildError):
-            self.share.installSharedPackage(self.workspace, b'a'*20, b'0'*20, False)
+            self.share.installSharedPackage(self.workspace, self.auditPath, b'a'*20, b'0'*20, False)
         with self.assertRaises(BuildError):
-            self.share.installSharedPackage(self.workspace, b'a'*20, b'0'*20, True)
+            self.share.installSharedPackage(self.workspace, self.auditPath, b'a'*20, b'0'*20, True)

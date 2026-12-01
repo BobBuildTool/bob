@@ -141,7 +141,7 @@ class NullShare:
     def useSharedPackage(self, workspace, buildId):
         return None, None
 
-    def installSharedPackage(self, workspace, buildId, sharedHash, mayMove):
+    def installSharedPackage(self, workspace, auditPath, buildId, sharedHash, mayMove):
         return None, False
 
     def gc(self, pruneUsed, pruneUnused, dryRun=False, progress=lambda x: None, newPkg=None):
@@ -246,7 +246,7 @@ class LocalShare:
 
         return path, sharedHash
 
-    def installSharedPackage(self, workspace, buildId, sharedHash, mayMove):
+    def installSharedPackage(self, workspace, auditPath, buildId, sharedHash, mayMove):
         # Quick check: was somebody faster?
         sharedPath = self.__buildPath(buildId)
         if os.path.isdir(sharedPath):
@@ -261,7 +261,7 @@ class LocalShare:
             with tempfile.TemporaryDirectory(dir=self.__path) as tmpDir:
                 tmpSharedPath = os.path.join(tmpDir, "pkg")
                 os.mkdir(tmpSharedPath)
-                shutil.copyfile(os.path.join(workspace, "..", "audit.json.gz"),
+                shutil.copyfile(auditPath,
                                 os.path.join(tmpSharedPath, "audit.json.gz"))
                 cacheBinSrc = os.path.join(workspace, "..", "cache.bin")
                 cacheBinDst = os.path.join(tmpDir, "cache.bin")
