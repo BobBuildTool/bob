@@ -364,7 +364,7 @@ __bob_project()
 
 __bob_query_scm()
 {
-    __bob_complete_path "-c -D -f --default -r --recursive --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox"
+    __bob_complete_path "-c -D -f --default -r --recursive --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --format --indent"
 }
 
 __bob_query_path()
