@@ -398,13 +398,15 @@ class GitScm(Scm):
             stdout=False, cwd=self.__dir)
         if head or switch:
             await invoker.checkCommand(fetchCmd, retries=self.__retries, cwd=self.__dir)
-            if self.__commit and (self.__shallow is not None):
-                # Shallow clones might not fetch the requested commit if the
-                # depth is too small. The problem is that we cannot blindly
-                # always request the commit explicitly because this is rejected
-                # by git-upload-pack by default. Instead check here that we got
-                # the commit and only if this is not the case we fetch a 2nd
-                # time with the explicit commit.
+            if self.__commit:
+                # The fetched branches might not contain the requested commit,
+                # e.g. if it is only reachable from a tag or some other ref, or
+                # if the depth of a shallow clone is too small. The problem is
+                # that we cannot blindly always request the commit explicitly
+                # because this might be rejected by git-upload-pack, depending
+                # on its configuration and the protocol version. Instead check
+                # here that we got the commit and only if this is not the case
+                # we fetch a 2nd time with the explicit commit.
                 haveCommit = await invoker.callCommand(["git", "cat-file", "-e",
                     self.__commit], cwd=self.__dir) == 0
                 if not haveCommit:
