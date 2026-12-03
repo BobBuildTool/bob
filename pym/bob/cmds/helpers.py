@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from ..utils import dumpFlat
+from argparse import ArgumentTypeError
 
 def processDefines(defs):
     """Convert a list of 'KEY=VALUE' strings into a dict"""
@@ -42,3 +43,11 @@ def dumpJson(doc, indent):
     import json
     return json.dumps(doc, indent=indent, sort_keys=True)
 
+def int_larger_than_zero(value: str) -> int:
+    try:
+        n = int(value)
+    except ValueError:
+        raise ArgumentTypeError(f"{value!r} is not an integer")
+    if n <= 0:
+        raise ArgumentTypeError(f"must be greater than 0 (got {n})")
+    return n

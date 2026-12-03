@@ -7,11 +7,12 @@
 
 from ..input import RecipeSet
 from ..errors import ParseError, BuildError
-from .helpers import processDefines, addStandardArgs
+from .helpers import processDefines, addStandardArgs, dumpYaml, dumpJson, dumpFlat, int_larger_than_zero
 import argparse
 import codecs
 import sys
 import os, os.path
+
 
 try:
     # test if stdout can handle box drawing characters
@@ -160,7 +161,7 @@ def doQuerySCM(argv, bobRoot):
         description="""Query SCM configuration of packages.
 
 By default this command will print one line for each SCM in the given package.
-The output format may be overridded by '-f'. By default the following formats
+The output template may be overridded by '-f'. By default the following templates
 are used:
 
  * git="git {package} {dir} {url} {branch}"
@@ -170,14 +171,18 @@ are used:
 """)
     parser.add_argument('packages', nargs='+', help="(Sub-)packages to query")
 
-    parser.add_argument('-f', default=[], action='append', dest="formats",
-        help="Output format for scm (syntax: scm=format). Can be specified multiple times.")
+    parser.add_argument('-f', '--template', default=[], action='append', dest="templates",
+        help="Output template for scm (syntax: scm=format). Can be specified multiple times. Ignored if --format isn't templated.")
     parser.add_argument('--default', default="", help='Default for missing attributes (default: "")')
+    parser.add_argument('--format', choices=['yaml', 'json', 'flat', 'templated'], default="templated",
+                        help='Select output format (default: templated)')
+    parser.add_argument('--indent', type=int_larger_than_zero, metavar="N", default=4,
+                        help='Choose indent level for format yaml or json.')
     parser.add_argument('-r', '--recursive', default=False, action='store_true',
                         help="Recursively display dependencies")
     addStandardArgs(parser)
 
-    formats = {
+    templates = {
         'git' : "git {package} {dir} {url} {branch}",
         'svn' : "svn {package} {dir} {url} {revision}",
         'cvs' : "cvs {package} {dir} {cvsroot} {module}",
@@ -193,11 +198,30 @@ are used:
     recipes.parse(defines)
     packages = recipes.generatePackages(lambda s,m: "unused", args.sandbox)
 
-    # update formats
-    for fmt in args.formats:
-        f = fmt.split("=")
-        if len(f) != 2: parser.error("Malformed format: "+fmt)
-        formats[f[0]] = f[1]
+    # update templates
+    if args.format == "templated":
+        for tpl in args.templates:
+            f = tpl.split("=")
+            if len(f) != 2: parser.error("Malformed format: "+tpl)
+            templates[f[0]] = f[1]
+
+    def templated_helper(data):
+        s = ""
+
+        for p in data:
+            fmt = templates.get(p['scm'], "{scm} {dir}")
+            s += fmt.format_map(Default(args.default, p)) + "\n"
+
+        return s
+
+    format_helpers = dict(
+        yaml      = lambda data: dumpYaml(data, args.indent),
+        json      = lambda data: dumpJson(data, args.indent),
+        flat      = dumpFlat,
+        templated = templated_helper,
+    )
+
+    gathered_data_list = []
 
     def showPackage(package, recurse, done, donePackages):
         if package._getId() in donePackages:
@@ -210,8 +234,8 @@ are used:
             for scm in package.getCheckoutStep().getScmList():
                 p = { k:v for (k,v) in scm.getProperties(False).items() if v is not None }
                 p['package'] = "/".join(package.getStack())
-                fmt = formats.get(p['scm'], "{scm} {dir}")
-                print(fmt.format_map(Default(args.default, p)))
+
+                gathered_data_list.append(p)
             done.add(key)
 
         # recurse package tree if requested
@@ -225,6 +249,10 @@ are used:
         for p in args.packages:
             for package in packages.queryPackagePath(p):
                 showPackage(package, args.recursive, done, donePackages)
+
+    fn = format_helpers[args.format]
+    print(fn(gathered_data_list))
+
 
 def doQueryRecipe(argv, bobRoot):
     parser = argparse.ArgumentParser(prog="bob query-recipe",

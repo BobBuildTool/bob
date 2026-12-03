@@ -16,6 +16,7 @@ Synopsis
 ::
 
     bob query-scm [-h] [-D DEFINES] [-c CONFIGFILE] [-f FORMATS]
+                  [--format {yaml,json,flat,templated}] [--indent N]
                   [--default DEFAULT] [-r]
                   [--sandbox | --slim-sandbox | --dev-sandbox | --strict-sandbox | --no-sandbox]
                   packages [packages ...]
@@ -49,8 +50,15 @@ Options
 ``--dev-sandbox``
     Enable development sandboxing.
 
-``-f FORMATS``
-    Output format for scm (syntax: scm=format). Can be specified multiple times.
+``-f TEMPLATES``
+    Output templates for scm (syntax: scm=format). Can be specified multiple times.
+
+``--format FORMAT``
+    Choose output format: json, yaml, flat or templated. Defaults to templated.
+
+``--indent N``
+    Choose indentation level (number of spaces) for format yaml and json.
+    Must be larger than 0. Defaults to 4.
 
 ``--no-sandbox``
     Disable sandboxing
