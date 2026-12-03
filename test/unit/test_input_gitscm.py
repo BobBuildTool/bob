@@ -509,6 +509,68 @@ class TestShallow(TestCase):
             commits, branches = self.invokeGit(workspace, scm)
             self.assertEqual(branches, set(['origin/master']))
 
+class TestCommitNotOnBranch(TestCase):
+    """Checkout of commits that are not contained in any remote branch"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.__repodir = tempfile.TemporaryDirectory()
+        cls.repodir = cls.__repodir.name
+
+        cmds = """\
+            git init .
+            git config user.email "bob@bob.bob"
+            git config user.name test
+            git checkout -b master
+            echo "#1" > test.txt
+            git add test.txt
+            git commit -m "commit 1"
+
+            # commit that is only reachable from a tag
+            git checkout --detach
+            echo "#2" > test.txt
+            git commit -a -m "commit 2"
+            git tag off-branch
+            git checkout master
+        """
+        subprocess.check_call([getBashPath(), "-c", cmds], cwd=cls.repodir)
+        cls.commit_off_branch = subprocess.check_output(["git", "rev-parse", "off-branch"],
+            cwd=cls.repodir, universal_newlines=True).strip()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.__repodir.cleanup()
+
+    def createGitScm(self, spec = {}):
+        s = {
+            'scm' : "git",
+            'url' : "file://" + os.path.abspath(self.repodir),
+            'recipe' : "foo.yaml#0",
+            '__source' : "Recipe foo",
+        }
+        s.update(spec)
+        return GitScm(s)
+
+    def invokeGit(self, workspace, scm):
+        spec = MagicMock(workspaceWorkspacePath=workspace, envWhiteList=set())
+        invoker = Invoker(spec, True, True, True, True, True, False)
+        runInEventLoop(scm.invoke(invoker, False))
+        return subprocess.check_output(["git", "rev-parse", "HEAD"],
+            cwd=workspace, universal_newlines=True).strip()
+
+    def testCommitOnlyOnTag(self):
+        """A commit that no branch contains is fetched explicitly"""
+        scm = self.createGitScm({ 'commit' : self.commit_off_branch })
+        with tempfile.TemporaryDirectory() as workspace:
+            self.assertEqual(self.invokeGit(workspace, scm), self.commit_off_branch)
+
+    def testCommitMissing(self):
+        """A commit that does not exist at all still fails"""
+        scm = self.createGitScm({ 'commit' : 'aabfa2e71de48ce8ed4dc51816572935593e6f04' })
+        with tempfile.TemporaryDirectory() as workspace:
+            with self.assertRaises(InvocationError):
+                self.invokeGit(workspace, scm)
+
 class TestSubmodules(TestCase):
 
     def setUp(self):
