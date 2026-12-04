@@ -3336,6 +3336,13 @@ Example::
         paths:
             - /mnt
         user: "$USER"
+        slimMounts:
+            - /bin
+            - /etc
+            - /lib
+            - /lib64
+            - /nix
+            - /usr
 
 The search paths from ``paths`` are added to ``$PATH`` in reverse order so that
 later entries have a higher precedence. In contrast to ``provideSandbox`` *no*
@@ -3348,6 +3355,22 @@ takes precedence over the value specified in
 :ref:`configuration-recipes-provideSandbox`. The default is ``nobody`` if
 neither setting is given. Other possible values are ``root`` and ``$USER``.
 The latter is replaced by the current user ID. No other values are allowed.
+
+The ``slimMounts`` key is a list of absolute host paths that are visible
+(read-only, at the same location) in the slim sandbox, i.e. when building with
+``--slim-sandbox`` or for packages without a sandbox image in the
+``--dev-sandbox`` and ``--strict-sandbox`` modes. Everything else of the host
+is hidden. It has no effect if a sandbox image is used. If set, the list
+*replaces* the default, which are the root file system directories of the
+`Filesystem Hierarchy Standard
+<https://specifications.freedesktop.org/fhs/latest/rootFilesystem.html>`_::
+
+    /bin /boot /dev /etc /home /lib /lib32 /lib64 /libx32 /media /mnt /opt
+    /root /run /sbin /srv /usr /var
+
+Paths that do not exist on the build host are silently skipped. Independent of
+this setting, ``/proc`` and a private, writable ``/tmp`` are always available
+and the workspace of the step and its dependencies are mounted as needed.
 
 The example above will mount the ``bin`` directory of the users home directory
 as ``/mnt`` inside the sandbox. The ``/mnt`` directory will be in ``$PATH``

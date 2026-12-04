@@ -68,7 +68,9 @@ will provide partial isolation only if a sandbox image is available for a packag
 Inside the sandbox image all paths are stable, i.e. independent of the
 workspace path. As a light-weight alternative, the ``--slim-sandbox`` option
 will always provide isolation but an available sandbox image is not used and
-all workspace paths are retained. Likewise, the ``--dev-sandbox`` option will
+all workspace paths are retained. Only a configurable set of host directories
+is visible in the slim sandbox, see the ``slimMounts`` key of the
+:ref:`configuration-config-sandbox` user configuration. Likewise, the ``--dev-sandbox`` option will
 also provide full isolation but an available sandbox image is used. The
 ``--strict-sandbox`` option further uses stable paths consistently.
 
