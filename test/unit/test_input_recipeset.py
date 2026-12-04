@@ -3706,3 +3706,54 @@ class TestWindowsPowerShellExecutable(RecipesTmp, TestCase):
                          "pwsh.exe")
         spec = StepSpec.fromStep(irStep)
         self.assertEqual(spec.windowsPowerShellExecutable, "pwsh.exe")
+
+
+class TestSlimSandboxMounts(RecipesTmp, TestCase):
+    """Test sandbox.slimMounts user configuration setting"""
+
+    def setUp(self):
+        super().setUp()
+        self.writeRecipe("root", """\
+            root: True
+            packageScript: "true"
+            """)
+
+    def parse(self):
+        recipes = RecipeSet()
+        recipes.parse({})
+        return recipes
+
+    def testDefault(self):
+        """The default are the FHS root directories without /tmp"""
+        mounts = self.parse().getSlimSandboxMounts()
+        for i in ("/bin", "/etc", "/home", "/lib", "/lib64", "/usr", "/var"):
+            self.assertIn(i, mounts)
+        self.assertNotIn("/tmp", mounts)
+        self.assertNotIn("/bob", mounts)
+
+    def testCustom(self):
+        """A configured list replaces the default"""
+        self.writeDefault({ "sandbox" : { "slimMounts" : [ "/usr", "/nix" ] } })
+        self.assertEqual(self.parse().getSlimSandboxMounts(), ["/usr", "/nix"])
+
+    def testOtherSandboxSettings(self):
+        """Other sandbox settings do not touch the default"""
+        self.writeDefault({ "sandbox" : { "user" : "root" } })
+        self.assertIn("/usr", self.parse().getSlimSandboxMounts())
+
+    def testInvalid(self):
+        """Only absolute paths below the root directory are accepted"""
+        for i in ("usr", "/", 42):
+            with self.subTest(i=i):
+                self.writeDefault({ "sandbox" : { "slimMounts" : [ i ] } })
+                with self.assertRaises(ParseError):
+                    self.parse()
+
+    def testStepSpec(self):
+        """The setting is passed to the step spec via the IR"""
+        self.writeDefault({ "sandbox" : { "slimMounts" : [ "/usr" ] } })
+        packages = self.generate()
+        step = packages.walkPackagePath("root").getPackageStep()
+        irStep = MockIRStep.fromStep(step, MockIR)
+        spec = StepSpec.fromStep(irStep, slimSandbox=True)
+        self.assertEqual(spec.slimSandboxMounts, ["/usr"])

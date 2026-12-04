@@ -860,6 +860,7 @@ class StepSpec:
             'isJenkins' : isJenkins,
             'scriptHint' : scriptHint,
             'slimSandbox' : slimSandbox,
+            'slimSandboxMounts' : recipe.getRecipeSet().getSlimSandboxMounts(),
             'vsn' : asHexStr(BOB_INPUT_HASH),
             'language' : scriptLanguage.index.value,
             'windowsPowerShellExecutable' : recipe.getRecipeSet().getWindowsPowerShellExecutable(),
@@ -961,6 +962,10 @@ class StepSpec:
     @property
     def slimSandbox(self):
         return self.__data['slimSandbox']
+
+    @property
+    def slimSandboxMounts(self):
+        return self.__data['slimSandboxMounts']
 
     @property
     def hasSandbox(self):

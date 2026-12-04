@@ -434,12 +434,18 @@ class Invoker:
         cmdArgs.extend(["-S", sandboxTmpDir])
         cmdArgs.append("-i")
 
-        # Mount everything read-only except tmp. The caller has already created
-        # a "tmp" directory in includeDir. Mount it writable at the right path.
+        # The caller has already created a "tmp" directory in includeDir.
+        # Mount it writable at the right path.
         cmdArgs.extend(["-M", os.path.join(includeDir, "tmp"), "-w", "/tmp"])
-        for f in os.listdir("/"):
-            if f == "tmp": continue
-            cmdArgs.extend(["-M", "/"+f, "-m", "/"+f])
+
+        # Mount only the white listed host directories read-only. Entries that
+        # do not exist on this host are skipped. The paths are sorted so that
+        # a parent directory is always mounted before its children.
+        mounts = set(os.path.normpath(m) for m in self.__spec.slimSandboxMounts)
+        for m in sorted(mounts):
+            if m == "/tmp": continue
+            if not os.path.exists(m): continue
+            cmdArgs.extend(["-M", m, "-m", m])
 
         # Whiteout current directory. Other workspaces should only be visible
         # if they are a depdendency.
