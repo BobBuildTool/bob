@@ -1121,7 +1121,7 @@ level::
 Relative paths are relative to the directory of the recipe or class that
 declares the SCM. The entries of a ``series`` file are relative to the series
 file. Absolute paths and paths that point outside of the recipe directory are
-allowed too. If the ``patches`` are set by
+allowed too. If the ``patches`` are set or appended by
 :ref:`configuration-config-scmOverrides`, relative paths are relative to the
 directory of the configuration file that holds the override instead. This
 allows to keep the patches next to a user supplied configuration file.
@@ -3489,6 +3489,9 @@ are applied after string substitution. The general syntax looks like the followi
           url:
             pattern: "foo"
             replacement: "bar"
+        append:
+          patches:
+            - fix-build.patch
         if: !expr |
           "${BOB_RECIPE_NAME}" == "foo"
 
@@ -3508,12 +3511,19 @@ If an override is matching, the actions are then applied in the following order:
    ``replacement``. The optional boolean ``substituteReplace`` (default:
    false) controls whether ``pattern`` and ``replacement`` are subject to
    string substitution.
+ * ``append``: The values, which must be lists, are appended to the lists of
+   the respective attributes. A missing attribute is created. It is an error
+   if the attribute exists but is not a list.
 
-The ``match``, ``del`` and ``set`` values are mangled through
+The ``match``, ``del``, ``set`` and ``append`` values are mangled through
 :ref:`configuration-principle-subst`. The ``pattern`` and ``replacement`` of a
 ``replace`` entry are only substituted if ``substituteReplace`` is set to true.
 Mangling is performed during calculation of the affected package so that the
 full environment of this package is available for substitution.
+
+.. note:: The :ref:`configuration-config-scmDefaults` are applied after the
+   overrides and only to missing attributes. If ``append`` creates an
+   attribute, a default value of this attribute does not apply anymore.
 
 .. note:: String substitution treats ``$`` and ``\`` specially. With
    ``substituteReplace`` enabled, a literal ``$`` in the ``pattern`` (e.g. the
@@ -3530,10 +3540,12 @@ full environment of this package is available for substitution.
            substituteReplace: True
 
 The file names of ``patches`` (see :ref:`configuration-recipes-scm`) that are
-set by an override are relative to the configuration file that holds the
-override. They are not relative to the recipe of the matching SCM. The file
-names are substituted like the other ``set`` values before they are made
-absolute. A variable may thus hold an absolute path too::
+set or appended by an override are relative to the configuration file that
+holds the override. They are not relative to the recipe of the matching SCM.
+The file names are substituted like the other values before they are made
+absolute. A variable may thus hold an absolute path too. Use ``set`` to
+replace the patches of the recipe and ``append`` to apply additional patches
+on top of them::
 
     scmOverrides:
       -
@@ -3542,6 +3554,12 @@ absolute. A variable may thus hold an absolute path too::
         set:
           patches:
             - series: patches/zlib/series
+      -
+        match:
+          url: "*/libpng.git"
+        append:
+          patches:
+            - patches/libpng/local-fix.patch
 
 When an override is applied, the ``overridden`` property of the SCM is set to
 true. This property can be used with the ``matchScm`` function in package

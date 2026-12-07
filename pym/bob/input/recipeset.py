@@ -210,7 +210,8 @@ class RecipeSet:
                     'replacement' : str,
                     schema.Optional('substituteReplace') : bool,
                 })
-            })
+            }),
+            schema.Optional('append') : schema.Schema({ str : list }),
         }]),
         schema.Optional('layersInclude') : [str],
         schema.Optional('layersRequire') : [str],
@@ -457,7 +458,8 @@ class RecipeSet:
                             'replacement' : str,
                             schema.Optional('substituteReplace') : bool,
                         })
-                    })
+                    }),
+                    schema.Optional('append') : schema.Schema({ str : list }),
                 }]),
                 lambda x: self.__scmOverrides.extend([ ScmOverride(o) for o in x ])
             ),
@@ -1034,7 +1036,8 @@ class RecipeSet:
             patchDir = os.path.abspath(os.path.dirname(fileName))
             cfg["scmOverrides"] = [
                 dict(o, **{ScmOverride.PATCH_DIR : patchDir})
-                if "patches" in o.get("set", {}) else o
+                if "patches" in o.get("set", {}) or "patches" in o.get("append", {})
+                else o
                 for o in cfg["scmOverrides"]
             ]
         # merge settings by priority

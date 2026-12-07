@@ -2429,6 +2429,19 @@ class TestScmPatches(RecipesTmp, TestCase):
         self.assertEqual(self.patches(["conf/local"]),
                          [(os.path.abspath(os.path.join("conf", "local.patch")), "first")])
 
+    def testScmOverrideAppendsPatches(self):
+        self.writeOverride("conf/local.yaml", "local.patch", "append")
+        self.writePatch("conf/local.patch", "local")
+        self.writePatch("recipes/recipe.patch", "recipe")
+        local = (os.path.abspath(os.path.join("conf", "local.patch")), "local")
+
+        self.writeRoot(["recipe.patch"])
+        self.assertEqual(self.patches(["conf/local"]), [("recipe.patch", "recipe"), local])
+
+        # An SCM without patches gets just the appended one
+        self.writeRoot([])
+        self.assertEqual(self.patches(["conf/local"]), [local])
+
     def testOverridePatchVariableMayHoldAbsolutePath(self):
         self.writePatch("elsewhere/fix.patch", "first")
         self.writeOverride("conf/local.yaml", "${PATCH_DIR}/fix.patch")

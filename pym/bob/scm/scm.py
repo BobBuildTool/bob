@@ -56,6 +56,7 @@ class ScmOverride:
         self.__set = override.get("set", {})
         self.__if = override.get("if", None)
         self.__replace = override.get("replace", {})
+        self.__append = override.get("append", {})
         self.__patchDir = override.get(self.PATCH_DIR)
 
     def __getstate__(self):
@@ -63,11 +64,11 @@ class ScmOverride:
         # evaluated after the initial SCM instance was created. It's also not
         # json-serializable becuase of the IfExpression object.
         return (self.__match, self.__del, self.__set, self.__replace,
-                self.__patchDir)
+                self.__append, self.__patchDir)
 
     def __setstate__(self, s):
         (self.__match, self.__del, self.__set, self.__replace,
-            self.__patchDir) = s
+            self.__append, self.__patchDir) = s
         self.__if = None
 
     def __doesMatch(self, scm, env):
@@ -85,27 +86,32 @@ class ScmOverride:
     def __hash__(self):
         return hash((_freezeValue(self.__match), frozenset(self.__del),
             _freezeValue(self.__set), _freezeValue(self.__replace),
-            self.__patchDir))
+            _freezeValue(self.__append), self.__patchDir))
 
     def __eq__(self, other):
         return ((self.__match, self.__del, self.__set, self.__replace,
-                 self.__patchDir) ==
+                 self.__append, self.__patchDir) ==
             (other.__match, other.__del, other.__set, other.__replace,
-             other.__patchDir))
+             other.__append, other.__patchDir))
+
+    def __substValue(self, env, action, key, value):
+        """Substitute a value of the 'set' or 'append' action."""
+        prop = "scmOverrides::{}: {}".format(action, key)
+        if key == "patches":
+            # Substitute first. A variable might hold an absolute path.
+            value = substitutePatches(value, lambda p: env.substitute(p, prop))
+            if self.__patchDir is not None:
+                value = makePatchPathsAbsolute(value, self.__patchDir)
+        elif isinstance(value, str):
+            value = env.substitute(value, prop)
+        return value
 
     def __applyEnv(self, env):
         rm = [ env.substitute(d, "scmOverrides::del") for d in self.__del ]
-        set = {
-            k : env.substitute(v, "scmOverrides::set: "+k) if isinstance(v, str) else v
-            for (k,v) in self.__set.items()
-        }
-        if "patches" in set:
-            # Substitute first. A variable might hold an absolute path.
-            set["patches"] = substitutePatches(set["patches"],
-                lambda p: env.substitute(p, "scmOverrides::set: patches"))
-            if self.__patchDir is not None:
-                set["patches"] = makePatchPathsAbsolute(set["patches"],
-                                                        self.__patchDir)
+        set = { k : self.__substValue(env, "set", k, v)
+                for (k,v) in self.__set.items() }
+        append = { k : self.__substValue(env, "append", k, v)
+                   for (k,v) in self.__append.items() }
         replace = {}
         for (key, subst) in self.__replace.items():
             pattern = subst["pattern"]
@@ -118,12 +124,12 @@ class ScmOverride:
             except re.error as e:
                 raise ParseError("Invalid scmOverrides replace pattern: '{}': {}"
                     .format(e.pattern, str(e)))
-        return rm, set, replace
+        return rm, set, replace, append
 
     def mangle(self, scm, env):
         ret = False
         if self.__doesMatch(scm, env):
-            rm, set, replace = self.__applyEnv(env)
+            rm, set, replace, append = self.__applyEnv(env)
 
             ret = True
             scm = scm.copy()
@@ -133,6 +139,14 @@ class ScmOverride:
             for (key, (pat, repl)) in replace.items():
                 if key in scm:
                     scm[key] = pat.sub(repl, scm[key])
+            for (key, values) in append.items():
+                if key not in scm:
+                    scm[key] = list(values)
+                elif isinstance(scm[key], list):
+                    scm[key] = scm[key] + values
+                else:
+                    raise ParseError("scmOverrides: cannot append to '{}': not a list ({})"
+                                        .format(key, type(scm[key]).__name__))
         return ret, scm
 
     def __str__(self):
@@ -142,6 +156,7 @@ class ScmOverride:
         if self.__del: spec['del'] = self.__del
         if self.__set: spec['set'] = self.__set
         if self.__replace: spec['replace'] = self.__replace
+        if self.__append: spec['append'] = self.__append
         return yaml.dump(spec, default_flow_style=False).rstrip()
 
 

@@ -324,6 +324,78 @@ class TestScmOverride(TestCase):
         restored.__setstate__(o.__getstate__())
         self.assertEqual(o, restored)
 
+    def testAppend(self):
+        """Append to an existing list"""
+        self.scm['submodules'] = [ "a" ]
+        self.scm['patches'] = [ "recipe.patch" ]
+        o = ScmOverride({ 'append' : {
+            'submodules' : [ "b", "c" ],
+            'patches' : [ "${P}.patch", { 'series' : "series" } ],
+        } })
+        match, scm = o.mangle(self.scm, Env({"P" : "fix"}))
+        self.assertTrue(match)
+        self.assertEqual(scm['submodules'], [ "a", "b", "c" ])
+        self.assertEqual(scm['patches'],
+                         [ "recipe.patch", "fix.patch", { 'series' : "series" } ])
+        # The original is not modified
+        self.assertEqual(self.scm['submodules'], [ "a" ])
+        self.assertEqual(self.scm['patches'], [ "recipe.patch" ])
+
+    def testAppendCreatesMissingList(self):
+        o = ScmOverride({ 'append' : { 'patches' : [ "fix.patch" ] } })
+        match, scm = o.mangle(self.scm, Env())
+        self.assertEqual(scm['patches'], [ "fix.patch" ])
+
+    def testAppendRejectsOtherTypes(self):
+        self.scm['submodules'] = True
+        o = ScmOverride({ 'append' : { 'submodules' : [ "b" ] } })
+        with self.assertRaises(ParseError):
+            o.mangle(self.scm, Env())
+        o = ScmOverride({ 'append' : { 'branch' : [ "b" ] } })
+        with self.assertRaises(ParseError):
+            o.mangle(self.scm, Env())
+
+    def testAppendAfterSet(self):
+        """Actions are applied in the order del, set, replace, append"""
+        self.scm['patches'] = [ "recipe.patch" ]
+        o = ScmOverride({
+            'set' : { 'patches' : [ "set.patch" ] },
+            'append' : { 'patches' : [ "append.patch" ] },
+        })
+        match, scm = o.mangle(self.scm, Env())
+        self.assertEqual(scm['patches'], [ "set.patch", "append.patch" ])
+
+        o = ScmOverride({
+            'del' : [ "patches" ],
+            'append' : { 'patches' : [ "append.patch" ] },
+        })
+        match, scm = o.mangle(self.scm, Env())
+        self.assertEqual(scm['patches'], [ "append.patch" ])
+
+    def testAppendStacked(self):
+        """Multiple matching overrides append in turn"""
+        scm = self.scm
+        for name in ("first.patch", "second.patch"):
+            o = ScmOverride({ 'append' : { 'patches' : [ name ] } })
+            match, scm = o.mangle(scm, Env())
+        self.assertEqual(scm['patches'], [ "first.patch", "second.patch" ])
+
+    def testAppendPatchesRelativeToConfig(self):
+        self.scm['patches'] = [ "recipe.patch" ]
+        o = ScmOverride({ 'append' : { 'patches' : [ "${P}/a.patch" ] },
+                          ScmOverride.PATCH_DIR : CONFIG_DIR })
+        match, scm = o.mangle(self.scm, Env({"P" : "fixes"}))
+        self.assertEqual(scm['patches'], [ "recipe.patch", os.path.join(CONFIG_DIR, "fixes/a.patch") ])
+
+        restored = ScmOverride.__new__(ScmOverride)
+        restored.__setstate__(o.__getstate__())
+        self.assertEqual(o, restored)
+        self.assertEqual(hash(o), hash(restored))
+        other = ScmOverride({ 'append' : { 'patches' : [ "${P}/b.patch" ] },
+                              ScmOverride.PATCH_DIR : CONFIG_DIR })
+        self.assertNotEqual(o, other)
+        self.assertIn("append", str(o))
+
     def testMangleNestedValue(self):
         """A nested dict value is injected verbatim into the matched SCM."""
         o = ScmOverride({
