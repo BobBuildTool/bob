@@ -39,6 +39,7 @@ class FakeSpec:
             updateScript="",
             interpreterPath=None,
             windowsPowerShellExecutable="powershell",
+            slimSandboxMounts=[],
             args=[],
             scriptHint=None,
             fingerprintScript="",

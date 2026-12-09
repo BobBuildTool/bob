@@ -100,6 +100,17 @@ class LayersConfig:
     def scmOverrides(self):
         return self.__scmOverrides
 
+# Host directories that are visible in the slim sandbox by default. These are
+# the root file system directories of the Filesystem Hierarchy Standard, see
+# https://specifications.freedesktop.org/fhs/latest/rootFilesystem.html.
+# "/lib<qual>" is represented by the commonly used variants. "/tmp" is missing
+# on purpose because the sandbox always gets a private, writable "/tmp".
+DEFAULT_SLIM_SANDBOX_MOUNTS = [
+    "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib32", "/lib64",
+    "/libx32", "/media", "/mnt", "/opt", "/root", "/run", "/sbin", "/srv",
+    "/usr", "/var",
+]
+
 class RecipeSet:
     """The RecipeSet corresponds to the project root directory.
 
@@ -428,6 +439,11 @@ class RecipeSet:
                 schema.Schema({
                     schema.Optional('mount') : schema.Schema([ MountValidator() ]),
                     schema.Optional('paths') : [str],
+                    schema.Optional('slimMounts') : [
+                        schema.And(str,
+                            lambda p: os.path.isabs(p) and os.path.normpath(p) != "/",
+                            error="slimMounts entries must be absolute paths below the root directory")
+                    ],
                     schema.Optional('user') : schema.Or("nobody", "root", "$USER"),
                 }),
                 lambda x: updateDicRecursive(self.__sandboxOpts, x),
@@ -709,6 +725,9 @@ class RecipeSet:
 
     def getSandboxUser(self):
         return self.__sandboxOpts.get("user")
+
+    def getSlimSandboxMounts(self):
+        return self.__sandboxOpts.get("slimMounts", DEFAULT_SLIM_SANDBOX_MOUNTS)
 
     def loadBinary(self, path):
         return self.__cache.loadBinary(path)

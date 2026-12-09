@@ -628,6 +628,7 @@ class RecipeSetIR:
         self.__data['preMirrors'] = recipeSet.getPreMirrors()
         self.__data['fallbackMirrors'] = recipeSet.getFallbackMirrors()
         self.__data['windowsPowerShellExecutable'] = recipeSet.getWindowsPowerShellExecutable()
+        self.__data['slimSandboxMounts'] = recipeSet.getSlimSandboxMounts()
         return self
 
     @classmethod
@@ -659,3 +660,6 @@ class RecipeSetIR:
 
     def getWindowsPowerShellExecutable(self):
         return self.__data['windowsPowerShellExecutable']
+
+    def getSlimSandboxMounts(self):
+        return self.__data['slimSandboxMounts']
