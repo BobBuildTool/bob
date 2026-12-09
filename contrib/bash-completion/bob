@@ -364,7 +364,22 @@ __bob_project()
 
 __bob_query_scm()
 {
-    __bob_complete_path "-c -D -f --default -r --recursive --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --format --indent"
+    case "$prev" in
+        --format)
+            __bob_complete_words "yaml json flat templated"
+            ;;
+        -f|--template)
+            __bob_complete_words "git svn cvs url" "" "="
+            ;;
+        --default|--indent)
+            COMPREPLY=( )
+            ;;
+        *)
+            __bob_complete_path "-c -D -f --template --default -r --recursive
+                --sandbox --no-sandbox --slim-sandbox --dev-sandbox
+                --strict-sandbox --format --indent"
+            ;;
+    esac
 }
 
 __bob_query_path()
