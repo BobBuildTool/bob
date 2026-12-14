@@ -128,6 +128,10 @@ Status codes can be interpreted as follows:
   :ref:`scmOverrides <configuration-config-scmOverrides>`. Pass
   ``--show-overrides`` to force the output of a ``STATUS`` line if the SCM is
   otherwise unmodified.
+- ``P`` = patched. The SCM has one or more patches applied to it via the
+  ``patches`` SCM property. These patches do not imply the ``M`` flag unless
+  the sources were modified before or after the patches were applied (see
+  :ref:`configuration-recipes-scm` for the details).
 - ``S`` = switched. The commit/tag/branch/URL is different from the recipe. In
   case of submodules the current commit is different from the one tracked in
   the parent tree.
@@ -159,9 +163,10 @@ can be enabled. The following levels are available:
 
 - ``-v`` shows a detailed description of all important flags (``A``, ``C``,
   ``E``, ``M``, ``N``, ``S``, ``U`` and ``?``). In particular the modified
-  files and dirty commits of a SCM are listed. This level also shows git
-  checkouts that have only unpushed commits that are not related to the
-  configured branch (``u`` flag), but without detailed description.
+  files and dirty commits of a SCM are listed. This level also shows patched
+  SCMs (``P``) and git checkouts that have only unpushed commits that are not
+  related to the configured branch (``u`` flag), but without detailed
+  description.
 - ``-vv`` shows the full list of commits related to the ``u`` flag. Additionally
   the status of SCMs that are not modified is shown, i.e. without flags or only
   the ``O`` flag. If you want to display this information without

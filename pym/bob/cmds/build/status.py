@@ -28,6 +28,7 @@ FLAG_TO_VERBOSITY = {
     ScmTaint.modified       : NORMAL,       # modified
     ScmTaint.new            : NORMAL,
     ScmTaint.overridden     : DEBUG,
+    ScmTaint.patched        : INFO,
     ScmTaint.switched       : NORMAL,       # modified
     ScmTaint.unknown        : NORMAL,       # cannot tell, could be modified
     ScmTaint.unpushed_main  : NORMAL,       # modified

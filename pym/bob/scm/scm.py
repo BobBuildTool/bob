@@ -132,6 +132,7 @@ class ScmTaint(Enum):
     modified = 'M'
     new = 'N'
     overridden = 'O'
+    patched = 'P'
     switched = 'S'
     unknown = '?'
     unpushed_main = 'U'
