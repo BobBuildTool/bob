@@ -106,7 +106,7 @@ class SvnScm(Scm):
     def _getCandidateUrls(self):
         return self.__getPreMirrors() + [self.__url] + self.__getFallbackMirrors()
 
-    async def invoke(self, invoker, workspaceCreated):
+    async def _invoke(self, invoker, workspaceCreated):
         options = [ "--non-interactive" ]
         if not self.__sslVerify:
             options += [ "--trust-server-cert-failures=unknown-ca,cn-mismatch,expired,not-yet-valid,other" ]
@@ -131,7 +131,7 @@ class SvnScm(Scm):
             else:
                 invoker.fail("Checkout of '{}' failed!".format(err))
 
-    def asDigestScript(self):
+    def _asDigestScript(self):
         """Return forward compatible stable string describing this svn module.
 
         The module is represented as "url[@rev] > dir".
@@ -201,7 +201,7 @@ class SvnScm(Scm):
             raise BuildError("Error calling svn: " + str(e))
         return output.strip()
 
-    def status(self, workspacePath):
+    def _status(self, workspacePath):
         status = ScmStatus()
         try:
             output = self.callSubversion(workspacePath, 'status')
@@ -226,7 +226,7 @@ class SvnScm(Scm):
 
         return status
 
-    def getAuditSpec(self):
+    def _getAuditSpec(self):
         return ("svn", self.__dir, {})
 
 

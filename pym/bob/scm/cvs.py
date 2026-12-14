@@ -61,7 +61,7 @@ class CvsScm(Scm):
 
         return ret
 
-    async def invoke(self, invoker, workspaceCreated):
+    async def _invoke(self, invoker, workspaceCreated):
         # If given a ":ssh:" cvsroot, translate that to CVS_RSH using ssh, and ":ext:"
         # (some versions of CVS do that internally)
         m = re.match('^:ssh:(.*)', self.__cvsroot)
@@ -93,7 +93,7 @@ class CvsScm(Scm):
         await invoker.checkCommand(["cvs", "-qz3", "-d", rootarg, "up", "-dP"] + revarg +
             [self.__dir], env=env)
 
-    def asDigestScript(self):
+    def _asDigestScript(self):
         # Describe what we do: just all the parameters concatenated.
         revarg = "-r {rev}".format(rev=self.__rev) if self.__rev != None else "-A"
         return "{cvsroot} {revarg} {module} {dir}".format(cvsroot=self.__cvsroot,
@@ -110,7 +110,7 @@ class CvsScm(Scm):
         # tag or branch.
         return False
 
-    def status(self, workspacePath):
+    def _status(self, workspacePath):
         # Check directories
         workDir = os.path.join(workspacePath, self.__dir)
         cvsDir = os.path.join(workDir, 'CVS')

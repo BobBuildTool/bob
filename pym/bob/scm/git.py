@@ -206,7 +206,7 @@ class GitScm(Scm):
             config += [ "-c", "protocol.file.allow=always" ]
         return config
 
-    async def invoke(self, invoker, workspaceCreated, switch=False):
+    async def _invoke(self, invoker, workspaceCreated, switch=False):
         alternatesFile = invoker.joinPath(self.__dir, ".git/objects/info/alternates")
 
         # make sure the git directory exists
@@ -641,7 +641,7 @@ class GitScm(Scm):
                 await self.__updateSubmodulesPost(invoker, subMods[p],
                                                   os.path.join(base, p))
 
-    def canSwitch(self, oldScm):
+    def _canSwitch(self, oldScm):
         diff = self._diffSpec(oldScm)
         if "scm" in diff:
             return False
@@ -675,7 +675,7 @@ class GitScm(Scm):
             return False
         return True
 
-    async def switch(self, invoker, oldScm):
+    async def _switch(self, invoker, oldScm):
         # Special handling for repositories that are in a detached HEAD state.
         # While it is technically ok to make an inline switch, the user can
         # only recover his old commit(s) from the reflog. This is confusing and
@@ -711,10 +711,10 @@ class GitScm(Scm):
 
         # Try to checkout new state in old workspace. If something fails the
         # old attic logic will take over.
-        await self.invoke(invoker, False, True)
+        await self._invoke(invoker, False, True)
         return True
 
-    def asDigestScript(self):
+    def _asDigestScript(self):
         """Return forward compatible stable string describing this git module.
 
         The format is "url rev-spec dir" where rev-spec depends on the given reference.
@@ -863,7 +863,7 @@ class GitScm(Scm):
             raise BuildError("Error calling git: " + str(e))
         return output.strip()
 
-    def status(self, workspacePath):
+    def _status(self, workspacePath):
         status = ScmStatus()
         try:
             onCorrectBranch = False
@@ -1018,7 +1018,7 @@ class GitScm(Scm):
                 self.__recurseSubmodules, subPath)
 
 
-    def getAuditSpec(self):
+    def _getAuditSpec(self):
         extra = {
             'submodules' : self.__submodules,
             'recurseSubmodules' : self.__recurseSubmodules,

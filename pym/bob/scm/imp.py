@@ -365,7 +365,7 @@ class ImportScm(Scm):
 
         return ret
 
-    async def invoke(self, invoker, workspaceCreated):
+    async def _invoke(self, invoker, workspaceCreated):
         dest = invoker.joinPath(self.__dir)
         os.makedirs(dest, exist_ok=True)
         if self.__prune: emptyDirectory(dest)
@@ -380,7 +380,7 @@ class ImportScm(Scm):
         else:
             unpackTree(self.__data, dest)
 
-    def asDigestScript(self):
+    def _asDigestScript(self):
         if self.__fixDigestBug:
             ret = self.__url + " " + self.__dir
         else:
@@ -426,7 +426,7 @@ class ImportScm(Scm):
     def calcLiveBuildId(self, workspacePath):
         return hashDirectory(os.path.join(workspacePath, self.__dir))
 
-    def getAuditSpec(self):
+    def _getAuditSpec(self):
         extra = {"url" : self.__url}
         if self.__filter: extra["filter"] = self.__filter
         if self.__pruneEmptyDirs: extra["pruneEmptyDirs"] = True

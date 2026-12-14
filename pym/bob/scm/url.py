@@ -745,7 +745,7 @@ class UrlScm(Scm):
 
         return None
 
-    def canSwitch(self, oldScm):
+    def _canSwitch(self, oldScm):
         diff = self._diffSpec(oldScm)
         if "scm" in diff:
             return False
@@ -769,7 +769,7 @@ class UrlScm(Scm):
         # the same. Changing the fileMode is also trivial.
         return diff.issubset({"digestSHA1", "digestSHA256", "digestSHA512", "fileMode"})
 
-    async def switch(self, invoker, oldScm):
+    async def _switch(self, invoker, oldScm):
         # Update fileMode here because invoke() does not touch the file if it
         # already exists.
         if self.__fileMode is not None and self.__fileMode != oldScm.__fileMode:
@@ -781,7 +781,7 @@ class UrlScm(Scm):
         # does not match.
         return True
 
-    async def invoke(self, invoker, workspaceCreated):
+    async def _invoke(self, invoker, workspaceCreated):
         if not os.path.isdir(invoker.joinPath(self.__dir)):
             os.makedirs(invoker.joinPath(self.__dir), exist_ok=True)
             workspaceCreated = True
@@ -846,7 +846,7 @@ class UrlScm(Scm):
         if extractor is not None:
             await extractor.extract(invoker, workspaceCreated)
 
-    def asDigestScript(self):
+    def _asDigestScript(self):
         """Return forward compatible stable string describing this url.
 
         The format is "digest dir extract" if a SHA checksum was specified.
@@ -874,7 +874,7 @@ class UrlScm(Scm):
                (self.__digestSha256 is not None) or \
                (self.__digestSha512 is not None)
 
-    def getAuditSpec(self):
+    def _getAuditSpec(self):
         return ("url", os.path.join(self.__dir, self.__fn),
                 {"url" : self.__url})
 
@@ -912,6 +912,7 @@ class UrlScm(Scm):
         return extractor
 
     def postAttic(self, workspace):
+        super().postAttic(workspace)
         if self.__separateDownload:
             # os.path.exists returns False if os.pardir is in the path -> normalize it
             downloadDestination = os.path.normpath(os.path.join(workspace, os.pardir, "download", self.__dir))

@@ -301,8 +301,15 @@ class Scm(metaclass=ABCMeta):
             ret["__source"] = self.__source
         return ret
 
+    async def invoke(self, invoker, workspaceCreated):
+        """Execute the SCM checkout with the passed invoker instance.
+
+        Runs the actual SCM (see :meth:`_invoke`).
+        """
+        await self._invoke(invoker, workspaceCreated)
+
     @abstractmethod
-    async def invoke(self, invoker):
+    async def _invoke(self, invoker, workspaceCreated):
         """Execute the SCM checkout with the passed invoker instance.
 
         Everything must be done with the passed invoker instance. It will be
@@ -311,6 +318,14 @@ class Scm(metaclass=ABCMeta):
         """
 
     def canSwitch(self, oldScm):
+        """Determine if an inline switch of a checkout from oldScm is
+        possible.
+
+        The judgement is done by :meth:`_canSwitch`.
+        """
+        return self._canSwitch(oldScm)
+
+    def _canSwitch(self, oldScm):
         """Determine if an inline switch of a checkout from oldScm is
         possible.
 
@@ -323,7 +338,14 @@ class Scm(metaclass=ABCMeta):
         """
         return False
 
-    async def switch(self, workspacePath, oldScm):
+    async def switch(self, invoker, oldScm):
+        """Try to switch the checkout in the workspace from oldScm.
+
+        Lets the SCM do the actual switch (see :meth:`_switch`).
+        """
+        return await self._switch(invoker, oldScm)
+
+    async def _switch(self, invoker, oldScm):
         """Try to switch the checkout in the workspace from oldScm.
 
         If the switch succeeds then the checkout won't be moved to the attic.
@@ -332,8 +354,15 @@ class Scm(metaclass=ABCMeta):
         """
         return False
 
-    @abstractmethod
     def asDigestScript(self):
+        """Return forward compatible stable string describing this SCM.
+
+        See :meth:`_asDigestScript`.
+        """
+        return self._asDigestScript()
+
+    @abstractmethod
+    def _asDigestScript(self):
         """Return forward compatible stable string describing this SCM.
 
         The string should represent what the SCM checks out. This is different
@@ -391,6 +420,13 @@ class Scm(metaclass=ABCMeta):
     def status(self, workspacePath):
         """Get SCM work-space status.
 
+        See :meth:`_status`.
+        """
+        return self._status(workspacePath)
+
+    def _status(self, workspacePath):
+        """Get SCM work-space status.
+
         The purpose of this method is to return the status of the given
         directory in the work-space. The returned value is used for 'bob
         status' and to implement --clean-checkout. Shall return a ScmStatus()
@@ -408,6 +444,13 @@ class Scm(metaclass=ABCMeta):
         return self.__overrides
 
     def getAuditSpec(self):
+        """Return spec for audit trail generation.
+
+        See :meth:`_getAuditSpec`.
+        """
+        return self._getAuditSpec()
+
+    def _getAuditSpec(self):
         """Return spec for audit trail generation.
 
         Must return a tuple of three elements. The first element is a string that
