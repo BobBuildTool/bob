@@ -438,7 +438,7 @@ class Invoker:
         # a "tmp" directory in includeDir. Mount it writable at the right path.
         cmdArgs.extend(["-M", os.path.join(includeDir, "tmp"), "-w", "/tmp"])
         for f in os.listdir("/"):
-            if f == "tmp": continue
+            if f in ["tmp", "bob"]: continue
             cmdArgs.extend(["-M", "/"+f, "-m", "/"+f])
 
         # Whiteout current directory. Other workspaces should only be visible
