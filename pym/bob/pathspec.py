@@ -845,7 +845,7 @@ class PackageSet:
         if self.__graph is None:
             # Try to load persisted graph. If the graph does not exist or does
             # not match it will be generated and saved.
-            self.__graph = PkgGraphNode.init(".bob-tree.sqlite3", self.__cacheKey,
+            self.__graph = PkgGraphNode.init(".bob-tree.sqlite3", self.getCacheKey(),
                 self.getRootPackage)
 
         return self.__graph
@@ -931,7 +931,8 @@ class PackageSet:
         :rtype: bob.input.Package
         """
         if self.__root is None:
-            self.__root = self.__generator()
+            self.__root, self.__cacheKey = self.__generator()
+            self.__generator = None # free the generator and its data
         return self.__root
 
     def queryTreePath(self, path, queryAll=False):
@@ -993,4 +994,10 @@ class PackageSet:
         return thisPackage
 
     def getCacheKey(self):
+        """Get a key that changes whenever the generated packages change.
+
+        This requires to generate (or load) the packages.
+        """
+        if self.__cacheKey is None:
+            self.getRootPackage()
         return self.__cacheKey
