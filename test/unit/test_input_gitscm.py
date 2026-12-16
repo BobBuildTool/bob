@@ -5,7 +5,7 @@
 
 from shlex import quote
 from unittest import TestCase, skip
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 import asyncio
 import os
 import subprocess
@@ -198,6 +198,22 @@ class TestGitScm(TestCase):
         s2 = createGitScm({'commit' : "0123456789abcdef0123456789abcdef01234567"})
         self.assertEqual(s2.hasJenkinsPlugin(), True)
         self.assertEqual(s2.isDeterministic(), True)
+
+    def testLocalUrlAllowsFileProtocol(self):
+        """Local repositories are allowed as submodule sources"""
+        def allowed(url):
+            return "protocol.file.allow=always" in createGitScm({'url' : url})._getGitConfigOptions()
+        for windows in (False, True):
+            with patch('bob.scm.git.isWindows', return_value=windows):
+                self.assertTrue(allowed("file:///repo"))
+                self.assertTrue(allowed("/repo"))
+                self.assertFalse(allowed("git@host:repo"))
+                self.assertFalse(allowed("https://host/repo"))
+                self.assertEqual(allowed("C:\\repo"), windows)
+                self.assertEqual(allowed("C:/repo"), windows)
+                self.assertEqual(allowed("\\\\server\\share\\repo"), windows)
+                # A drive relative path on Windows, a scp-like URL otherwise
+                self.assertEqual(allowed("x:repo"), windows)
 
     def testRemotesSetAndGet(self):
         """Test setting and getting remotes as they are stored in a different format internally"""
