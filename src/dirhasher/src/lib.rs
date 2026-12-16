@@ -51,18 +51,29 @@ mod _dirhasher {
         }
     }
 
+    /// Hash a directory. A list of `ignore_dirs` replaces the default ignores. The `ignore_paths`
+    /// are relative to `path`.
     #[pyfunction]
+    #[pyo3(signature = (path, index=None, ignore_dirs=None, ignore_paths=Vec::new()))]
     fn hash_directory_with_size<'py>(
         py: Python<'py>,
         path: PathBuf,
         index: Option<PathBuf>,
         ignore_dirs: Option<Vec<PathBuf>>,
+        ignore_paths: Vec<PathBuf>,
     ) -> PyResult<(Bound<'py, PyBytes>, u64)> {
         let ignore_dirs: Option<Vec<OsString>> =
             ignore_dirs.map(|v| v.into_iter().map(PathBuf::into_os_string).collect());
         let mut host = PyHost::default();
-        let res =
-            py.detach(|| crate::hasher::hash_dir(&path, index.as_deref(), ignore_dirs, &mut host));
+        let res = py.detach(|| {
+            crate::hasher::hash_dir(
+                &path,
+                index.as_deref(),
+                ignore_dirs,
+                ignore_paths,
+                &mut host,
+            )
+        });
         let (hash, size) = host.into_result(res)?;
         Ok((PyBytes::new(py, &hash), size))
     }

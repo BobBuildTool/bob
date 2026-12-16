@@ -548,6 +548,8 @@ struct DirHasher<'a> {
     size: u64,
     ignore_dirs: Vec<OsString>,
     ignore_files: Vec<OsString>,
+    /// Entries to ignore, already joined with the hashed directory.
+    ignore_paths: Vec<PathBuf>,
     vnodes: Vec<VNode>,
     pool: threadpool::ThreadPool,
     /// Number of worker jobs whose result is still outstanding.
@@ -562,13 +564,17 @@ impl<'a> DirHasher<'a> {
     fn new(
         host: &'a mut dyn Host,
         index_path: Option<&Path>,
-        add_ignore_dirs: Option<Vec<OsString>>,
+        ignore_dirs: Option<Vec<OsString>>,
+        ignore_paths: Vec<PathBuf>,
     ) -> Result<Self, Aborted> {
-        let mut ignore_dirs: Vec<OsString> =
-            vec![".git".into(), ".portage-cache".into(), ".svn".into()];
-        if let Some(add_ignore_dirs) = add_ignore_dirs {
-            ignore_dirs.extend(add_ignore_dirs);
-        }
+        // A passed list of directories replaces the default ignores.
+        let (ignore_dirs, ignore_files): (Vec<OsString>, Vec<OsString>) = match ignore_dirs {
+            Some(ignore_dirs) => (ignore_dirs, Vec::new()),
+            None => (
+                vec![".git".into(), ".portage-cache".into(), ".svn".into()],
+                vec!["BaseDirList.txt".into()],
+            ),
+        };
         let index: Box<dyn DirHasherIndex> = match index_path {
             Some(index_path) => {
                 let (index, warning) = FileIndex::new(index_path);
@@ -585,7 +591,8 @@ impl<'a> DirHasher<'a> {
             index,
             size: 0,
             ignore_dirs,
-            ignore_files: vec!["BaseDirList.txt".into()],
+            ignore_files,
+            ignore_paths,
             vnodes: Vec::new(),
             pool: threadpool::Builder::new().build(),
             pending: 0,
@@ -684,6 +691,9 @@ impl<'a> DirHasher<'a> {
 
         for entry in res.entries {
             let mut name = entry.name;
+            if !self.ignore_paths.is_empty() && self.ignore_paths.contains(&res.path.join(&name)) {
+                continue;
+            }
             if entry.stat.file_type.is_dir() {
                 if self.ignore_dirs.contains(&name) {
                     continue;
@@ -850,7 +860,9 @@ pub fn hash_dir(
     path: &Path,
     index: Option<&Path>,
     ignore_dirs: Option<Vec<OsString>>,
+    ignore_paths: Vec<PathBuf>,
     host: &mut dyn Host,
 ) -> Result<(Vec<u8>, u64), Aborted> {
-    DirHasher::new(host, index, ignore_dirs)?.hash_dir(path)
+    let ignore_paths = ignore_paths.iter().map(|p| path.join(p)).collect();
+    DirHasher::new(host, index, ignore_dirs, ignore_paths)?.hash_dir(path)
 }
