@@ -56,9 +56,9 @@ def collectPaths(rootPackage):
     walk(rootPackage)
     return paths
 
-def checkSCM(workspace, scmDir, scmSpec, verbose):
+def checkSCM(workspace, scmDir, scmSpec, verbose, scmDirs=()):
     if scmSpec is not None:
-        status = getScm(scmSpec).status(workspace)
+        status = getScm(scmSpec).status(workspace, scmDirs)
     else:
         status = UNKNOWN
 
@@ -79,8 +79,9 @@ def checkSCM(workspace, scmDir, scmSpec, verbose):
 def checkRegularSource(workspace, verbose):
     ret = True
     state = BobState().getDirectoryState(workspace, True)
+    scmDirs = [ d for d, _ in checkoutsFromState(state) ]
     for (scmDir, (scmDigest, scmSpec)) in checkoutsFromState(state):
-        if not checkSCM(workspace, scmDir, scmSpec, verbose):
+        if not checkSCM(workspace, scmDir, scmSpec, verbose, scmDirs):
             ret = False
 
     return ret

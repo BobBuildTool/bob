@@ -302,10 +302,11 @@ class Scm(metaclass=ABCMeta):
             ret["__source"] = self.__source
         return ret
 
-    async def invoke(self, invoker, workspaceCreated):
+    async def invoke(self, invoker, workspaceCreated, scmDirs=()):
         """Execute the SCM checkout with the passed invoker instance.
 
-        Runs the actual SCM (see :meth:`_invoke`).
+        Runs the actual SCM (see :meth:`_invoke`)  The ``scmDirs`` are the
+        directories of all SCMs of the workspace.
         """
         await self._invoke(invoker, workspaceCreated)
 
@@ -418,10 +419,11 @@ class Scm(metaclass=ABCMeta):
         """
         return False
 
-    def status(self, workspacePath):
+    def status(self, workspacePath, scmDirs=()):
         """Get SCM work-space status.
 
-        See :meth:`_status`.
+        See :meth:`_status`. The ``scmDirs`` are the directories of all SCMs
+        of the workspace.
         """
         return self._status(workspacePath)
 

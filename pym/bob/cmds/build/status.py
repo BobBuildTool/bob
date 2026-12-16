@@ -110,6 +110,7 @@ class Printer:
         oldCheckoutState = BobState().getDirectoryState(workspace, True)
         checkoutState = checkoutStep.getScmDirectories()
         scms = { scm.getDirectory() : scm for scm in checkoutStep.getScmList() }
+        oldScmDirs = [ d for d, _ in checkoutsFromState(oldCheckoutState) ]
         result = {}
 
         # First scan old checkout state. This is what the user is most
@@ -120,11 +121,11 @@ class Printer:
 
             if scmDigest == checkoutState.get(scmDir, (None, None))[0]:
                 # The digest still matches -> use recipe values
-                status = scms[scmDir].status(workspace)
+                status = scms[scmDir].status(workspace, oldScmDirs)
             elif scmSpec is not None:
                 # New project that kept scm spec -> compare with that and mark
                 # as attic
-                status = getScm(scmSpec).status(workspace)
+                status = getScm(scmSpec).status(workspace, oldScmDirs)
                 status.merge(ATTIC)
             else:
                 # Don't know anything about it except that this will be moved
