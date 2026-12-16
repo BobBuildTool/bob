@@ -79,6 +79,46 @@ class TestSvnScmStatus(TestCase):
         self.assertEqual(s.flags, {ScmTaint.modified})
         self.assertTrue(s.dirty)
 
+    def svn(self, *args):
+        subprocess.check_call(['svn', '-q'] + list(args), cwd=self.repodir_local)
+
+    def write(self, name, content):
+        with open(os.path.join(self.repodir_local, name), "w") as f:
+            f.write(content)
+
+    def testModifiedFiles(self):
+        """Modified, missing and unversioned files are file modifications"""
+        self.write("test.txt", "test modified")
+        self.write("new.txt", "new")
+        self.assertEqual(self.statusSvnScm().flags, {ScmTaint.modified})
+        os.unlink(os.path.join(self.repodir_local, "test.txt"))
+        self.assertEqual(self.statusSvnScm().flags, {ScmTaint.modified})
+
+    def testModifiedMeta(self):
+        """Property changes and scheduled changes modify the meta data"""
+        self.svn('propset', 'foo', 'bar', 'test.txt')
+        s = self.statusSvnScm()
+        self.assertEqual(s.flags, {ScmTaint.modified_meta})
+        self.assertTrue(s.dirty)
+        self.svn('revert', 'test.txt')
+        self.assertTrue(self.statusSvnScm().clean)
+
+        self.svn('propset', 'foo', 'bar', '.')
+        self.assertEqual(self.statusSvnScm().flags, {ScmTaint.modified_meta})
+        self.svn('revert', '.')
+
+        self.write("new.txt", "new")
+        self.svn('add', 'new.txt')
+        self.assertEqual(self.statusSvnScm().flags,
+                         {ScmTaint.modified, ScmTaint.modified_meta})
+        self.svn('revert', 'new.txt')
+        self.assertEqual(self.statusSvnScm().flags, {ScmTaint.modified})
+        os.unlink(os.path.join(self.repodir_local, "new.txt"))
+
+        self.svn('rm', '--keep-local', 'test.txt')
+        self.assertEqual(self.statusSvnScm().flags,
+                         {ScmTaint.modified, ScmTaint.modified_meta})
+
     def testRevision(self):
         s = self.statusSvnScm({ 'revision' : '2' })
         self.assertEqual(s.flags, {ScmTaint.switched})

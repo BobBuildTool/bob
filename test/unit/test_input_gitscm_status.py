@@ -97,6 +97,29 @@ class TestGitScmStatus(TestCase):
         self.assertEqual(s.flags, {ScmTaint.modified})
         self.assertTrue(s.dirty)
 
+    def testModifiedFiles(self):
+        """Modified, deleted and untracked files are file modifications"""
+        with open(os.path.join(self.repodir_local, "test.txt"), "w") as f:
+            f.write("test modified")
+        with open(os.path.join(self.repodir_local, "new.txt"), "w") as f:
+            f.write("new")
+        self.assertEqual(self.statusGitScm().flags, {ScmTaint.modified})
+        os.unlink(os.path.join(self.repodir_local, "test.txt"))
+        self.assertEqual(self.statusGitScm().flags, {ScmTaint.modified})
+
+    def testModifiedIndex(self):
+        """Everything that touches the index modifies the meta data too"""
+        for cmd in ("git add test.txt", "git add -N new.txt", "git rm -q --cached test.txt"):
+            self.callGit("git reset -q --hard && git clean -qfd", cwd=self.repodir_local)
+            with open(os.path.join(self.repodir_local, "test.txt"), "w") as f:
+                f.write("test modified")
+            with open(os.path.join(self.repodir_local, "new.txt"), "w") as f:
+                f.write("new")
+            self.callGit(cmd, cwd=self.repodir_local)
+            s = self.statusGitScm()
+            self.assertEqual(s.flags, {ScmTaint.modified, ScmTaint.modified_meta}, cmd)
+            self.assertTrue(s.dirty)
+
     def testTag(self):
         s = self.statusGitScm({ 'tag' : 'v0.1' })
         self.assertEqual(s.flags, {ScmTaint.switched})
@@ -278,6 +301,10 @@ class TestSubmodulesStatus(TestCase):
         self.assertEqual(status.flags, {ScmTaint.modified})
         self.assertTrue(status.dirty)
         self.assertTrue(audit["dirty"])
+
+        subprocess.check_call(["git", "-C", "sub", "add", "test.txt"], cwd=self.workspace)
+        status, audit = self.statusGitScm(scm)
+        self.assertEqual(status.flags, {ScmTaint.modified, ScmTaint.modified_meta})
 
     def testModifiedNotCloned(self):
         """Test that modifications in not cloned submodules are detected"""
