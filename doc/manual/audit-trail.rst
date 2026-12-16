@@ -187,6 +187,17 @@ contain a list of objects under the ``scms`` key. Each object has at least a
 ``type`` key that identifies the kind of SCM and a ``dir`` key for the relative
 directory (or file) that was managed by the SCM in the workspace.
 
+SCMs that can detect modifications (git and svn) additionally record the
+``modified`` key. It is ``true`` if the sources were modified by the user,
+i.e. if :ref:`bob status <manpage-bob-status>` would report modified files or
+meta data (``M`` or ``I`` flags). In contrast to the ``dirty`` key, which holds
+the raw state as reported by the SCM, cleanly applied :ref:`patches
+<configuration-recipes-scm>` are not considered as modification. Untracked
+files are counted as modification, though. Like the ``dirty`` key, git
+submodules that are missing, unexpectedly checked out or on another commit
+are a modification too. The ``modified`` key is missing in records that were
+created by older versions of Bob.
+
 See the following list for the additional information that each SCM adds to the
 record:
 
@@ -200,7 +211,8 @@ git
             "commit": "6e986014563b70ecd867fb6a6e1adeb408f63dd6",
             "description": "v0.11.0-59-g6e98601-dirty",
             "dir": ".",
-            "dirty": true
+            "dirty": true,
+            "modified": true,
             "remotes": {
                 "origin": "git@github.com:BobBuildTool/bob.git"
             },
@@ -213,6 +225,7 @@ svn
         {
             "dir" : ".",
             "dirty" : false,
+            "modified" : false,
             "repository" : {
                 "root" : "http://svn.haiku-os.org/oldhaiku",
                 "uuid" : "a95241bf-73f2-0310-859d-f6bbb57e9c96",
@@ -252,6 +265,7 @@ Example::
         "description": "v0.11.0-59-g6e98601-dirty",
         "dir": "src",
         "dirty": true,
+        "modified": false,
         "patches": [
             {
                 "data": "LS0tIGEvbWVzc2FnZQorKysgYi9tZXNzYWdlCkBAIC0xICsxIEBACi1vbGQKK25ldwo=",
@@ -267,7 +281,8 @@ Example::
     }
 
 Note that the git and svn SCMs report a dirty tree because of the applied
-patches.
+patches. The ``modified`` key tells if there are modifications beyond the
+cleanly applied patches.
 
 
 Meta data
