@@ -171,9 +171,17 @@ class CvsScm(Scm):
             #   ? = untracked (could be file forgotten to add)
             # We therefore interpret every nonempty output as a modification
             # (ignoring spurious extra output such as "cvs update: Updating...").
-            output = "\n".join('   '+i for i in output.splitlines() if re.match('^[^ ] ', i))
-            if output:
-                status.add(ScmTaint.modified, "> modified:\n"+output)
+            # Additions, removals and conflicts modify the files as well as the
+            # meta data in the CVS directories. Updates could be caused by
+            # missing files or remote changes. They are considered as meta data
+            # modifications.
+            lines = [ i for i in output.splitlines() if re.match('^[^ ] ', i) ]
+            files = [ '   '+i for i in lines if i[0] not in "UP" ]
+            if files:
+                status.add(ScmTaint.modified, "> modified:\n" + "\n".join(files))
+            meta = [ '   '+i for i in lines if i[0] not in "M?" ]
+            if meta:
+                status.add(ScmTaint.modified_meta, "> meta data modified:\n" + "\n".join(meta))
 
         return status
 

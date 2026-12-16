@@ -846,7 +846,7 @@ class GitScm(Scm):
         # git-plugin. Fall back to our implementation in this case.
         return not isinstance(self.__submodules, list)
 
-    def callGit(self, workspacePath, *args, check=True):
+    def callGit(self, workspacePath, *args, check=True, strip=True):
         cmdLine = ['git']
         cmdLine.extend(args)
         cwd = os.path.join(workspacePath, self.__dir)
@@ -861,7 +861,25 @@ class GitScm(Scm):
                 return ""
         except OSError as e:
             raise BuildError("Error calling git: " + str(e))
-        return output.strip()
+        return output.strip() if strip else output
+
+    def __statusModified(self, workspacePath, status, prefix, *args):
+        """Add the modifications that 'git status' reports.
+
+        Every entry means that files are modified. Entries that are staged
+        (first column) or added to the index as intent-to-add (' A', ' R')
+        modify the index too.
+        """
+        output = self.callGit(workspacePath, *args, 'status', '--porcelain',
+                              '--ignore-submodules=all', strip=False)
+        files = output.splitlines()
+        if files:
+            status.add(ScmTaint.modified, joinLines("> {}modified:".format(prefix),
+                indent("\n".join(files), '   ')))
+        index = [ l for l in files if l[0] not in " ?" or l[1] in "AR" ]
+        if index:
+            status.add(ScmTaint.modified_meta, joinLines("> {}index modified:".format(prefix),
+                indent("\n".join(index), '   ')))
 
     def _status(self, workspacePath):
         status = ScmStatus()
@@ -911,10 +929,7 @@ class GitScm(Scm):
                         f"> rev '{self.__ref}': expected: '{refCommit}', actual: {currentCommit}")
 
             # Check for modifications wrt. checked out commit
-            output = self.callGit(workspacePath, 'status', '--porcelain', '--ignore-submodules=all')
-            if output:
-                status.add(ScmTaint.modified, joinLines("> modified:",
-                    indent(output, '   ')))
+            self.__statusModified(workspacePath, status, "")
 
             # The following shows all unpushed commits reachable by any ref
             # (local branches, stash, detached HEAD, etc).
@@ -1000,12 +1015,8 @@ class GitScm(Scm):
                     "> submodule '{}' switched commit: configured: '{}', actual: '{}'"
                         .format(subPath, commit, realCommit))
 
-            output = self.callGit(workspacePath, "-C", subPath, 'status',
-                '--porcelain', '--ignore-submodules=all')
-            if output:
-                status.add(ScmTaint.modified, joinLines(
-                    "> submodule '{}' modified:".format(subPath),
-                    indent(output, '   ')))
+            self.__statusModified(workspacePath, status,
+                "submodule '{}' ".format(subPath), "-C", subPath)
 
             output = self.callGit(workspacePath, "-C", subPath, 'log',
                 '--oneline', '--decorate', '--all', '--not', '--remotes', '--tags')

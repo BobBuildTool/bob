@@ -118,7 +118,10 @@ class ScmTaint(Enum):
      - attic - Recipe changed. Will be moved to attic.
      - collides - New checkout but obstructed by existing file.
      - error - Something went really wrong when getting status.
-     - modified -  The SCM has been modified wrt. checked out commit.
+     - modified -  Files of the SCM have been modified wrt. checked out commit.
+     - modified_meta - The meta data of the SCM has been modified, e.g. staged
+       changes, properties or scheduled additions and removals. This is not
+       necessarily visible in the files.
      - new - New checkout.
      - overridden - A scmOverrides entry applies.
      - switched - The SCM branch/tag/commit was changed by the user.
@@ -130,6 +133,7 @@ class ScmTaint(Enum):
     collides = 'C'
     error = 'E'
     modified = 'M'
+    modified_meta = 'I'
     new = 'N'
     overridden = 'O'
     patched = 'P'
@@ -169,14 +173,14 @@ class ScmStatus:
         """
         Is SCM is dirty?
 
-        Could be: errors, modified files or switched to another
+        Could be: errors, modified files or meta data or switched to another
         branch/tag/commit/repo.  Unpushed commits on the configured branch also
         count as dirty because they are locally commited changes that are not
         visible upstream. On the other hand unpushed changes on unrelated
         branches (unpushed_local) do not count.
         """
-        return bool(self.flags & {ScmTaint.modified, ScmTaint.error,
-            ScmTaint.switched, ScmTaint.unpushed_main})
+        return bool(self.flags & {ScmTaint.modified, ScmTaint.modified_meta,
+            ScmTaint.error, ScmTaint.switched, ScmTaint.unpushed_main})
 
     @property
     def error(self):

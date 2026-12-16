@@ -26,6 +26,7 @@ FLAG_TO_VERBOSITY = {
     ScmTaint.collides       : NORMAL,       # not modified, but will break the build
     ScmTaint.error          : IMPORTANT,    # error, modified
     ScmTaint.modified       : NORMAL,       # modified
+    ScmTaint.modified_meta  : NORMAL,       # modified
     ScmTaint.new            : NORMAL,
     ScmTaint.overridden     : DEBUG,
     ScmTaint.patched        : INFO,

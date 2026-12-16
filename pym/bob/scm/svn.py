@@ -201,12 +201,53 @@ class SvnScm(Scm):
             raise BuildError("Error calling svn: " + str(e))
         return output.strip()
 
+    # The 'item' of the status of an entry tells if files are modified. Some
+    # of them modify the meta data too. Unknown items modify both.
+    UNMODIFIED_ITEMS = frozenset(('normal', 'none', 'external', 'ignored'))
+    FILE_ITEMS = frozenset(('added', 'conflicted', 'deleted', 'incomplete', 'missing',
+                            'modified', 'obstructed', 'replaced', 'unversioned'))
+    META_ITEMS = frozenset(('added', 'conflicted', 'deleted', 'incomplete', 'replaced'))
+    META_ATTRIBUTES = ('tree-conflicted', 'wc-locked', 'switched', 'copied')
+
+    def __statusModified(self, workspacePath, status, output):
+        """Add the modifications of files and meta data.
+
+        The plain status output is shown as file modifications. The meta data
+        modifications (e.g. properties, scheduled additions or removals) are
+        taken from the XML output.
+        """
+        files = False
+        meta = []
+        xml = self.callSubversion(workspacePath, 'status', '--xml')
+        for entry in ElementTree.fromstring(xml).iter('entry'):
+            wcStatus = entry.find('wc-status')
+            if wcStatus is None: continue
+            item = wcStatus.get('item')
+            props = wcStatus.get('props')
+            known = item in self.UNMODIFIED_ITEMS or item in self.FILE_ITEMS
+            if item in self.FILE_ITEMS or not known:
+                files = True
+            reasons = []
+            if item in self.META_ITEMS or not known:
+                reasons.append(item)
+            if props not in ('none', 'normal'):
+                reasons.append("properties " + str(props))
+            reasons.extend(a for a in self.META_ATTRIBUTES if wcStatus.get(a) == 'true')
+            if reasons:
+                meta.append("{}: {}".format(entry.get('path'), ", ".join(reasons)))
+
+        if files:
+            status.add(ScmTaint.modified, joinLines("> modified:", indent(output, '   ')))
+        if meta:
+            status.add(ScmTaint.modified_meta, joinLines("> meta data modified:",
+                indent("\n".join(meta), '   ')))
+
     def _status(self, workspacePath):
         status = ScmStatus()
         try:
             output = self.callSubversion(workspacePath, 'status')
             if output:
-                status.add(ScmTaint.modified, joinLines("> modified:", indent(output, '   ')))
+                self.__statusModified(workspacePath, status, output)
 
             output = self.callSubversion(workspacePath, 'info', '--xml')
             info = ElementTree.fromstring(output)
