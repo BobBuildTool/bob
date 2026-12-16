@@ -17,6 +17,41 @@ import shutil
 import subprocess
 from xml.etree import ElementTree
 
+# The 'item' of the status of an entry tells if files are modified. Some of
+# them modify the meta data too. Unknown items modify both.
+SVN_UNMODIFIED_ITEMS = frozenset(('normal', 'none', 'external', 'ignored'))
+SVN_FILE_ITEMS = frozenset(('added', 'conflicted', 'deleted', 'incomplete', 'missing',
+                            'modified', 'obstructed', 'replaced', 'unversioned'))
+SVN_META_ITEMS = frozenset(('added', 'conflicted', 'deleted', 'incomplete', 'replaced'))
+SVN_META_ATTRIBUTES = ('tree-conflicted', 'wc-locked', 'switched', 'copied')
+
+def classifySvnStatus(xml):
+    """Classify the output of 'svn status --xml'.
+
+    Returns if files are modified and the list of meta data modifications
+    (e.g. properties, scheduled additions or removals) with their reasons.
+    """
+    files = False
+    meta = []
+    for entry in ElementTree.fromstring(xml).iter('entry'):
+        wcStatus = entry.find('wc-status')
+        if wcStatus is None: continue
+        item = wcStatus.get('item')
+        props = wcStatus.get('props')
+        known = item in SVN_UNMODIFIED_ITEMS or item in SVN_FILE_ITEMS
+        if item in SVN_FILE_ITEMS or not known:
+            files = True
+        reasons = []
+        if item in SVN_META_ITEMS or not known:
+            reasons.append(item)
+        if props not in ('none', 'normal'):
+            reasons.append("properties " + str(props))
+        reasons.extend(a for a in SVN_META_ATTRIBUTES if wcStatus.get(a) == 'true')
+        if reasons:
+            meta.append("{}: {}".format(entry.get('path'), ", ".join(reasons)))
+    return (files, meta)
+
+
 class SvnScm(Scm):
 
     __DEFAULTS = {
@@ -205,15 +240,7 @@ class SvnScm(Scm):
         return output.strip()
 
     def _getMetadataIgnores(self):
-        return ([], ['.svn'])
-
-    # The 'item' of the status of an entry tells if files are modified. Some
-    # of them modify the meta data too. Unknown items modify both.
-    UNMODIFIED_ITEMS = frozenset(('normal', 'none', 'external', 'ignored'))
-    FILE_ITEMS = frozenset(('added', 'conflicted', 'deleted', 'incomplete', 'missing',
-                            'modified', 'obstructed', 'replaced', 'unversioned'))
-    META_ITEMS = frozenset(('added', 'conflicted', 'deleted', 'incomplete', 'replaced'))
-    META_ATTRIBUTES = ('tree-conflicted', 'wc-locked', 'switched', 'copied')
+        return SvnAudit.METADATA_IGNORES
 
     def __statusModified(self, workspacePath, status, output):
         """Add the modifications of files and meta data.
@@ -222,26 +249,7 @@ class SvnScm(Scm):
         modifications (e.g. properties, scheduled additions or removals) are
         taken from the XML output.
         """
-        files = False
-        meta = []
-        xml = self.callSubversion(workspacePath, 'status', '--xml')
-        for entry in ElementTree.fromstring(xml).iter('entry'):
-            wcStatus = entry.find('wc-status')
-            if wcStatus is None: continue
-            item = wcStatus.get('item')
-            props = wcStatus.get('props')
-            known = item in self.UNMODIFIED_ITEMS or item in self.FILE_ITEMS
-            if item in self.FILE_ITEMS or not known:
-                files = True
-            reasons = []
-            if item in self.META_ITEMS or not known:
-                reasons.append(item)
-            if props not in ('none', 'normal'):
-                reasons.append("properties " + str(props))
-            reasons.extend(a for a in self.META_ATTRIBUTES if wcStatus.get(a) == 'true')
-            if reasons:
-                meta.append("{}: {}".format(entry.get('path'), ", ".join(reasons)))
-
+        files, meta = classifySvnStatus(self.callSubversion(workspacePath, 'status', '--xml'))
         if files:
             status.add(ScmTaint.modified, joinLines("> modified:", indent(output, '   ')))
         if meta:
@@ -279,6 +287,8 @@ class SvnScm(Scm):
 
 class SvnAudit(ScmAudit):
 
+    METADATA_IGNORES = ([], ['.svn'])
+
     SCHEMA = schema.Schema({
         'type' : 'svn',
         'dir' : str,
@@ -290,6 +300,7 @@ class SvnAudit(ScmAudit):
             'uuid' : str
         },
         schema.Optional('patches') : AUDIT_PATCHES_SCHEMA,
+        schema.Optional('modified') : bool,
     })
 
     async def _scanDir(self, workspace, dir, extra):
@@ -320,9 +331,25 @@ class SvnAudit(ScmAudit):
         self.__dirty = data["dirty"]
         self.__repoRoot = data["repository"]["root"]
         self.__repoUuid = data["repository"]["uuid"]
+        self._modified = data.get("modified")
+
+    async def _scanModified(self, workspace, dir):
+        if not self.__dirty:
+            return (False, False)
+        try:
+            files, meta = classifySvnStatus(await check_output(
+                ["svn", "status", "--xml", dir],
+                cwd=workspace, universal_newlines=True, errors='replace'))
+        except subprocess.CalledProcessError as e:
+            raise BuildError("Svn audit failed: " + str(e))
+        except OSError as e:
+            raise BuildError("Error calling svn: " + str(e))
+        except ElementTree.ParseError as e:
+            raise BuildError("Invalid XML received from svn")
+        return (files, bool(meta))
 
     def dump(self):
-        return {
+        ret = {
             "type" : "svn",
             "dir" : self.__dir,
             "url" : self.__url,
@@ -333,6 +360,9 @@ class SvnAudit(ScmAudit):
                 "uuid" :  self.__repoUuid,
             }
         }
+        if self._modified is not None:
+            ret["modified"] = self._modified
+        return ret
 
     def getStatusLine(self):
         return self.__url + "@" + str(self.__revision) + ("-dirty" if self.__dirty else "")

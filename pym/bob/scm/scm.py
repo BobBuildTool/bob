@@ -5,7 +5,7 @@
 
 from ..errors import BuildError, ParseError
 from ..utils import joinLines
-from .patch import PatchOverlay, forgetPatches, getPatchFingerprint, getPatchStatus, \
+from .patch import PatchOverlay, forgetPatches, getPatchStatus, isPatchedStateUnchanged, \
     makePatchPathsAbsolute, overlayFingerprint, removePatches, substitutePatches
 from abc import ABCMeta, abstractmethod
 import asyncio
@@ -581,9 +581,9 @@ class Scm(metaclass=ABCMeta):
         return status
 
     def __isPatchedStateUnchanged(self, workspacePath, scmDirs):
-        recorded = getPatchFingerprint(workspacePath, self.getDirectory())
-        return recorded is not None and \
-            recorded == self.__patchFingerprint(workspacePath, scmDirs)
+        ignoreDirs, ignorePaths = self._getMetadataIgnores()
+        return isPatchedStateUnchanged(workspacePath, self.getDirectory(), ignoreDirs,
+            list(ignorePaths) + nestedScmPaths(self.getDirectory(), scmDirs))
 
     def _status(self, workspacePath):
         """Get SCM work-space status.
@@ -659,11 +659,39 @@ class Scm(metaclass=ABCMeta):
 
 
 class ScmAudit(metaclass=ABCMeta):
+    # Meta data of the SCM in its directory: names of directories anywhere and
+    # paths relative to the directory. See Scm._getMetadataIgnores().
+    METADATA_IGNORES = ([], [])
+
+    # Concluded modification state. None if unknown.
+    _modified = None
+
     @classmethod
-    async def fromDir(cls, workspace, dir, extra):
-        """Create SCM audit record by scanning a directory"""
+    async def fromDir(cls, workspace, dir, extra, scmDirs=()):
+        """Create SCM audit record by scanning a directory.
+
+        Concludes if the sources were modified by the user, if the SCM can
+        detect modifications (see :meth:`_scanModified`). Like :meth:`Scm.status`,
+        cleanly applied patches are not considered as modification. An
+        unknown state of the patches is a modification. The ``scmDirs`` are
+        the directories of all SCMs of the workspace. Changes in nested SCMs
+        are not considered.
+        """
         scm = cls()
         await scm._scanDir(workspace, dir, extra)
+        modified = await scm._scanModified(workspace, dir)
+        if modified is not None:
+            files, meta = modified
+            if extra.get('patches'):
+                if getPatchStatus(workspace, dir) == "unknown":
+                    files = True
+                elif files and not meta:
+                    ignoreDirs, ignorePaths = cls.METADATA_IGNORES
+                    ignorePaths = list(ignorePaths) + nestedScmPaths(dir, scmDirs)
+                    files = not await asyncio.get_running_loop().run_in_executor(
+                        None, isPatchedStateUnchanged, workspace, dir, ignoreDirs,
+                        ignorePaths)
+            scm._modified = files or meta
         return scm
 
     @classmethod
@@ -677,6 +705,17 @@ class ScmAudit(metaclass=ABCMeta):
     async def _scanDir(self, workspace, dir):
         """Scan directory for SCM"""
         pass
+
+    async def _scanModified(self, workspace, dir):
+        """Scan directory for modifications.
+
+        Called after :meth:`_scanDir`. Must return a tuple of two bools that
+        tell if files or meta data of the SCM (e.g. staged changes) were
+        modified. Like ``modified`` and ``modified_meta`` of
+        :meth:`Scm._status`. Returns None if the SCM cannot detect
+        modifications.
+        """
+        return None
 
     @abstractmethod
     def _load(self, data):

@@ -452,6 +452,18 @@ def getPatchFingerprint(workspace, directory):
     return entry.get('fingerprint')
 
 
+def isPatchedStateUnchanged(workspace, directory, ignoreDirs, ignorePaths):
+    """Check if the patched directory is unmodified.
+
+    True if the patches were applied on pristine sources and the directory
+    still matches the state after they were applied. See
+    :func:`overlayFingerprint` for the ignored paths.
+    """
+    recorded = getPatchFingerprint(workspace, directory)
+    return recorded is not None and \
+        recorded == overlayFingerprint(workspace, directory, ignoreDirs, ignorePaths)
+
+
 class PatchOverlay:
     """The patches of a single SCM.
 

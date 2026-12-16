@@ -59,6 +59,20 @@ def getRefBranchTagCommit(spec):
 
     return (ref, branch, tag, commit)
 
+GIT_STATUS_ARGS = ('status', '--porcelain', '--ignore-submodules=all')
+
+def classifyGitStatus(output):
+    """Classify the output of 'git status --porcelain'.
+
+    Every entry means that files are modified. Entries that are staged
+    (first column) or added to the index as intent-to-add (' A', ' R')
+    modify the index too. Returns the lists of both kinds of entries.
+    """
+    files = output.splitlines()
+    index = [ l for l in files if l[0] not in " ?" or l[1] in "AR" ]
+    return (files, index)
+
+
 class GitScm(Scm):
 
     __DEFAULTS = {
@@ -895,22 +909,15 @@ class GitScm(Scm):
         return output.strip() if strip else output
 
     def _getMetadataIgnores(self):
-        return ([], ['.git'])
+        return GitAudit.METADATA_IGNORES
 
     def __statusModified(self, workspacePath, status, prefix, *args):
-        """Add the modifications that 'git status' reports.
-
-        Every entry means that files are modified. Entries that are staged
-        (first column) or added to the index as intent-to-add (' A', ' R')
-        modify the index too.
-        """
-        output = self.callGit(workspacePath, *args, 'status', '--porcelain',
-                              '--ignore-submodules=all', strip=False)
-        files = output.splitlines()
+        """Add the modifications that 'git status' reports."""
+        output = self.callGit(workspacePath, *args, *GIT_STATUS_ARGS, strip=False)
+        files, index = classifyGitStatus(output)
         if files:
             status.add(ScmTaint.modified, joinLines("> {}modified:".format(prefix),
                 indent("\n".join(files), '   ')))
-        index = [ l for l in files if l[0] not in " ?" or l[1] in "AR" ]
         if index:
             status.add(ScmTaint.modified_meta, joinLines("> {}index modified:".format(prefix),
                 indent("\n".join(index), '   ')))
@@ -1131,6 +1138,8 @@ class GitScm(Scm):
 
 class GitAudit(ScmAudit):
 
+    METADATA_IGNORES = ([], ['.git'])
+
     SCHEMA = schema.Schema({
         'type' : 'git',
         'dir' : str,
@@ -1139,6 +1148,7 @@ class GitAudit(ScmAudit):
         'description' : str,
         'dirty' : bool,
         schema.Optional('patches') : AUDIT_PATCHES_SCHEMA,
+        schema.Optional('modified') : bool,
         schema.Optional('submodules') : schema.Or(bool, [str]),
         schema.Optional('recurseSubmodules') : bool,
     })
@@ -1236,6 +1246,32 @@ class GitAudit(ScmAudit):
 
         return False
 
+    async def _scanModified(self, workspace, dir):
+        """Classify 'git status' like GitScm._status().
+
+        Done for the checked out submodules too. Submodules that are missing,
+        are checked out unexpectedly or are on another commit are modified
+        files, like the ``dirty`` flag.
+        """
+        dir = os.path.join(workspace, dir)
+        files = self.__dirty
+        meta = False
+        try:
+            subs = await check_output(["git", "submodule", "--quiet", "foreach",
+                "--recursive", 'echo "$displaypath"'], cwd=dir,
+                universal_newlines=True, errors='replace')
+            for sub in ["."] + subs.splitlines():
+                output = await check_output(["git", "-C", sub, *GIT_STATUS_ARGS],
+                    cwd=dir, universal_newlines=True, errors='replace')
+                subFiles, subIndex = classifyGitStatus(output)
+                files = files or bool(subFiles)
+                meta = meta or bool(subIndex)
+        except subprocess.CalledProcessError as e:
+            raise BuildError("Git audit failed: " + str(e))
+        except OSError as e:
+            raise BuildError("Error calling git: " + str(e))
+        return (files, meta)
+
     def _load(self, data):
         self.__dir = data["dir"]
         self.__remotes = data["remotes"]
@@ -1244,6 +1280,7 @@ class GitAudit(ScmAudit):
         self.__dirty = data["dirty"]
         self.__submodules = data.get("submodules")
         self.__recurseSubmodules = data.get("recurseSubmodules")
+        self._modified = data.get("modified")
 
     def dump(self):
         ret = {
@@ -1258,6 +1295,8 @@ class GitAudit(ScmAudit):
             ret["submodules"] = self.__submodules
         if self.__recurseSubmodules is not None:
             ret["recurseSubmodules"] = self.__recurseSubmodules
+        if self._modified is not None:
+            ret["modified"] = self._modified
         return ret
 
     def getStatusLine(self):
