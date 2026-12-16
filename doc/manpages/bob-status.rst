@@ -120,6 +120,10 @@ Status codes can be interpreted as follows:
   will fail.
 - ``E`` = error. The SCM state could not be determined. The checkout is
   probably messed up. Use ``-v`` to get additional information about the error.
+- ``I`` = index/meta data modified. The meta data of the SCM was changed, e.g.
+  staged changes of git, property changes of svn or scheduled additions and
+  removals. Such modifications are not necessarily visible in the files. They
+  are usually accompanied by the ``M`` flag.
 - ``M`` = modified. Some sources have been modified and not yet committed to SCM.
 - ``N`` = new. The SCM was not yet checked out. There might still be an old
   checkout at the same location. This is indicated by a simultaneous ``A`` flag
@@ -152,7 +156,7 @@ refers to the existing checkout.
 Verbosity
 ---------
 
-By default modified checkouts (``M`` and ``U`` flags) and mismatches with
+By default modified checkouts (``I``, ``M`` and ``U`` flags) and mismatches with
 respect to the recipes (``A``, ``N`` and ``S`` flags) are shown. Exceptional
 conditions like a collision (``C`` flag), missing information to determine the
 SCM status (``?`` flag) or if there was an error while retrieving the status
@@ -162,7 +166,7 @@ By adding one or more ``-v`` options the display of less important information
 can be enabled. The following levels are available:
 
 - ``-v`` shows a detailed description of all important flags (``A``, ``C``,
-  ``E``, ``M``, ``N``, ``S``, ``U`` and ``?``). In particular the modified
+  ``E``, ``I``, ``M``, ``N``, ``S``, ``U`` and ``?``). In particular the modified
   files and dirty commits of a SCM are listed. This level also shows patched
   SCMs (``P``) and git checkouts that have only unpushed commits that are not
   related to the configured branch (``u`` flag), but without detailed
