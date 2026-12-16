@@ -20,7 +20,7 @@ from bob.scm.git import GitScm
 from bob.input.cache import InputFiles
 from bob.scm.patch import _Patch, _PatchState, getPatchFingerprint, getPatchStatus, \
     overlayFingerprint, removePatches, resolvePatches
-from bob.scm.scm import Scm, ScmStatus, ScmTaint, nestedScmPaths
+from bob.scm.scm import Scm, ScmAudit, ScmStatus, ScmTaint, nestedScmPaths
 from bob.stringparser import Env
 from bob.utils import canSymlink, hashDirectory, isWindows
 
@@ -62,6 +62,26 @@ class DummyScm(Scm):
                 hashDirectory(os.path.join(workspace, self.directory))):
             return ScmStatus()
         return ScmStatus(ScmTaint.modified)
+
+
+class DummyAudit(ScmAudit):
+    """Audit of a DummyScm. Compares with the pristine copy like DummyScm."""
+    meta = False
+
+    async def _scanDir(self, workspace, dir, extra):
+        pass
+
+    async def _scanModified(self, workspace, dir):
+        pristine = pristinePath(workspace, dir)
+        files = not (os.path.isdir(pristine) and (hashDirectory(pristine) ==
+                     hashDirectory(os.path.join(workspace, dir))))
+        return (files, self.meta)
+
+    def _load(self, data):
+        pass
+
+    def dump(self):
+        return {'modified': self._modified}
 
 
 def pristinePath(workspace, directory):
@@ -639,6 +659,75 @@ class TestScmPatches(TestCase):
         self.assertEqual(str(scm.status(self.workspace)), 'P')
         scm.staged = True
         self.assertEqual(str(scm.status(self.workspace)), 'IMP')
+
+    def audit(self, patches=True, scmDirs=(), cls=DummyAudit):
+        """Return the concluded modification state of the audit."""
+        extra = {'patches': ['dummy']} if patches else {}
+        return asyncio.run(cls.fromDir(self.workspace, 'src', extra, scmDirs)).dump()['modified']
+
+    def testAuditModified(self):
+        """Only user modifications are concluded as modified, not clean patches"""
+        self.assertFalse(self.audit(False))
+        self.writeFile('other', 'user edit\n')
+        self.assertTrue(self.audit(False))
+        os.unlink(os.path.join(self.workspace, 'src', 'other'))
+
+        self.writePatch('--- a/message\n+++ b/message\n@@ -1 +1 @@\n-old\n+first\n')
+        scm = self.scm([{'file': 'change.patch'}])
+        asyncio.run(scm.invoke(Invoker(self.workspace), False))
+        self.assertFalse(self.audit())
+        self.assertTrue(self.audit(False)) # patches are not considered if not declared
+        self.writeFile('other', 'user edit\n')
+        self.assertTrue(self.audit())
+
+    def testAuditModifiedMetaData(self):
+        """Modified meta data is concluded as modified"""
+        self.writePatch('--- a/message\n+++ b/message\n@@ -1 +1 @@\n-old\n+first\n')
+        asyncio.run(self.scm([{'file': 'change.patch'}]).invoke(Invoker(self.workspace), False))
+        class StagedAudit(DummyAudit):
+            meta = True
+        self.assertTrue(self.audit(cls=StagedAudit))
+
+    def testAuditModifiedAfterPatchChange(self):
+        """An edit before the patches were applied again is concluded as modified"""
+        self.statusAfterPatchChange(lambda: self.writeFile('other', 'user edit\n'))
+        self.assertTrue(self.audit())
+
+    def testAuditModifiedUnknownState(self):
+        """An unknown state of the patches is concluded as modified"""
+        self.writePatch('--- a/message\n+++ b/message\n@@ -1 +1 @@\n-old\n+new\n')
+        with open(os.path.join(self.temp.name, 'bad.patch'), 'w', newline='') as f:
+            f.write('--- a/message\n+++ b/message\n@@ -1 +1 @@\n-wrong\n+bad\n')
+        run = _Patch.run
+        async def failReverse(self, invoker, directory, reverse=False):
+            if reverse:
+                raise BuildError('simulated failure')
+            await run(self, invoker, directory, reverse)
+        scm = self.scm([{'file': 'change.patch'}, {'file': 'bad.patch'}])
+        with patch.object(_Patch, 'run', failReverse):
+            with self.assertRaises(BuildError):
+                asyncio.run(scm.invoke(Invoker(self.workspace), False))
+        self.assertEqual(self.patchStatus(), 'unknown')
+        self.assertTrue(self.audit())
+
+    def testAuditModifiedNestedScms(self):
+        """Nested SCMs are not considered if their directories are passed"""
+        self.writeFile('sub/file', 'nested\n')
+        self.snapshot()
+        scmDirs = ['src', os.path.join('src', 'sub')]
+        self.writePatch('--- a/message\n+++ b/message\n@@ -1 +1 @@\n-old\n+first\n')
+        asyncio.run(self.scm([{'file': 'change.patch'}]).invoke(
+            Invoker(self.workspace), False, scmDirs))
+        self.writeFile('sub/file', 'updated\n')
+        self.assertFalse(self.audit(scmDirs=scmDirs))
+        self.assertTrue(self.audit())
+
+    def testAuditModifiedUndetectable(self):
+        """SCMs that cannot detect modifications cannot conclude anything"""
+        class BlindAudit(DummyAudit):
+            async def _scanModified(self, workspace, dir): return None
+        self.writeFile('other', 'user edit\n')
+        self.assertIsNone(self.audit(cls=BlindAudit))
 
     def testNestedScmPaths(self):
         """Nested SCM directories are returned relative to the SCM directory"""

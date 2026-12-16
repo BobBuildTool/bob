@@ -82,6 +82,12 @@ expect_status()
 	[[ $flags == "$1" ]] || die "Unexpected status of $2/$3: '$flags'" $'\n' "$out"
 }
 
+# expect_audit "DIRTY MODIFIED" PACKAGE DIR
+expect_audit()
+{
+	expect_output "$1" ./audit.py "$prj/dev/src/$2/1/audit.json.gz" "$3"
+}
+
 # upstream BRANCH FILE CONTENT
 upstream()
 {
@@ -219,6 +225,8 @@ w="$(ws status)"
 expect_content patched "$w/src/message"
 expect_status P status src
 expect_status "" status src/sub
+expect_audit "True False" status src
+expect_audit "False False" status src/sub
 checkout status --clean-checkout
 expect_not_exist "$w/../attic"
 upstream pristine second 'nested update\n'
@@ -244,6 +252,7 @@ cp updates/status.patch "$prj/recipes/status.patch"
 checkout status
 expect_content changed "$w/src/message"
 expect_status MP status src
+expect_audit "True True" status src
 git -C "$w/src" checkout -q second
 expect_status MP status src
 checkout status --clean-checkout
@@ -251,6 +260,7 @@ saved=( "$w/../attic/"*/second )
 expect_content old "${saved[0]}"
 expect_content changed "$w/src/message"
 expect_status P status src
+expect_audit "True False" status src
 
 # Property changes of svn checkouts modify the meta data. The patched files
 # are then reported as modified too.
@@ -259,6 +269,7 @@ if [[ -n $svn_url ]] ; then
 	w="$(ws svn-status)"
 	expect_content patched "$w/src/message"
 	expect_status P svn-status src
+	expect_audit "True False" svn-status src
 	svn propset -q foo bar "$w/src/second"
 	expect_status IMP svn-status src
 	svn revert -q "$w/src/second"

@@ -267,6 +267,11 @@ class TestSubmodulesStatus(TestCase):
         status = scm.status(self.workspace)
         _git, dir, extra = scm.getAuditSpec()
         audit = runInEventLoop(GitAudit.fromDir(self.workspace, dir, extra)).dump()
+        # The audit concludes the same modifications as the status. Except
+        # for switched submodules, which are modified like "dirty".
+        if ScmTaint.switched not in status.flags:
+            self.assertEqual(audit["modified"],
+                bool(status.flags & {ScmTaint.modified, ScmTaint.modified_meta}))
         return status, audit
 
     def testUnmodifiedRegular(self):
@@ -355,6 +360,7 @@ class TestSubmodulesStatus(TestCase):
         self.assertEqual(status.flags, {ScmTaint.switched, ScmTaint.unpushed_local})
         self.assertTrue(status.dirty)
         self.assertTrue(audit["dirty"])
+        self.assertTrue(audit["modified"])
 
     def testSwitchedSubSubModule(self):
         """Modify submodule and add commit to sub-submodule"""
@@ -552,6 +558,11 @@ class TestRefStatus(TestCase):
         status = scm.status(self.workspace)
         _git, dir, extra = scm.getAuditSpec()
         audit = runInEventLoop(GitAudit.fromDir(self.workspace, dir, extra)).dump()
+        # The audit concludes the same modifications as the status. Except
+        # for switched submodules, which are modified like "dirty".
+        if ScmTaint.switched not in status.flags:
+            self.assertEqual(audit["modified"],
+                bool(status.flags & {ScmTaint.modified, ScmTaint.modified_meta}))
         return status, audit
 
     def testClean(self):

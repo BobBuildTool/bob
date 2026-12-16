@@ -5,12 +5,13 @@
 
 from unittest import TestCase, skipIf
 
+import asyncio
 import os
 import subprocess
 import sys
 import tempfile
 
-from bob.scm import SvnScm, ScmTaint
+from bob.scm import SvnAudit, SvnScm, ScmTaint
 from bob.utils import emptyDirectory, isMsys
 
 if sys.platform == "win32":
@@ -118,6 +119,18 @@ class TestSvnScmStatus(TestCase):
         self.svn('rm', '--keep-local', 'test.txt')
         self.assertEqual(self.statusSvnScm().flags,
                          {ScmTaint.modified, ScmTaint.modified_meta})
+
+    def testAuditModified(self):
+        """The audit concludes modified files and meta data"""
+        def modified():
+            return asyncio.run(SvnAudit.fromDir(self.repodir_local, '.', {})).dump()['modified']
+        self.assertFalse(modified())
+        self.write("test.txt", "test modified")
+        self.assertTrue(modified())
+        self.svn('revert', 'test.txt')
+        self.assertFalse(modified())
+        self.svn('propset', 'foo', 'bar', 'test.txt')
+        self.assertTrue(modified())
 
     def testRevision(self):
         s = self.statusSvnScm({ 'revision' : '2' })
