@@ -1118,6 +1118,19 @@ level::
       - patches/0001-fix-build.patch
       - patches/0002-fix-tests.patch
 
+Each item may have an ``if`` property to apply the patch only if a condition
+passes. The usage of ``if`` with string and ``!expr`` syntax (see
+:ref:`configuration-principle-booleans`) is supported. Bob evaluates the
+condition before substituting the path or reading any files. A condition on a
+glob or series controls the entire entry::
+
+    patches:
+      - file: patches/board-a.patch
+        if: !expr '"${BOARD}" == "board-a"'
+
+Patches that are set or appended by an SCM override may have conditions too.
+They are evaluated in the environment of the package of the matching SCM.
+
 Relative paths are relative to the directory of the recipe or class that
 declares the SCM. The entries of a ``series`` file are relative to the series
 file. Absolute paths and paths that point outside of the recipe directory are
@@ -3545,7 +3558,8 @@ holds the override. They are not relative to the recipe of the matching SCM.
 The file names are substituted like the other values before they are made
 absolute. A variable may thus hold an absolute path too. Use ``set`` to
 replace the patches of the recipe and ``append`` to apply additional patches
-on top of them::
+on top of them. Like in recipes, each patch may have an ``if`` condition. It is
+evaluated before the file name is substituted::
 
     scmOverrides:
       -
@@ -3560,6 +3574,8 @@ on top of them::
         append:
           patches:
             - patches/libpng/local-fix.patch
+            - file: patches/libpng/arm-fix.patch
+              if: !expr '"${ARCH}" == "arm"'
 
 When an override is applied, the ``overridden`` property of the SCM is set to
 true. This property can be used with the ``matchScm`` function in package
