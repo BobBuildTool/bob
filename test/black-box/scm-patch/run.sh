@@ -96,6 +96,32 @@ upstream()
 	git -C "$repo" commit -q -am "update $2"
 }
 
+# Conditional entries skip path substitution and expansion when disabled.
+cat >"$prj/recipes/conditional.yaml" <<'EOF'
+inherit: [case]
+root: True
+checkoutSCM:
+    scm: git
+    url: "${REPO_URL}"
+    commit: "${REPO_COMMIT}"
+    dir: src
+    patches:
+        - file: stack/first.patch
+          if: !expr '"${ENABLE_PATCH}" == "1"'
+        - file: "${UNDEFINED_PATCH_PATH}"
+          if: "false"
+        - files: missing/*.patch
+          if: "false"
+        - series: missing/series
+          if: "false"
+EOF
+checkout -D ENABLE_PATCH=0 conditional
+expect_content old "$(ws conditional)/src/message"
+checkout -D ENABLE_PATCH=1 conditional
+expect_content first "$(ws conditional)/src/message"
+checkout -D ENABLE_PATCH=0 conditional
+expect_content old "$(ws conditional)/src/message"
+
 # A failed patch stack leaves the pristine sources behind. The corrected patch
 # is applied on the retained checkout.
 for i in stack-git stack-url ; do
@@ -174,6 +200,23 @@ expect_content local "$(ws override)/override/message"
 cp updates/local.patch "$prj/conf/local.patch"
 checkout override -c conf/local
 expect_content other "$(ws override)/override/message"
+
+# Patches of scmOverrides can be conditional too. Disabled entries are not
+# substituted.
+cat >"$prj/conf/conditional.yaml" <<'EOF'
+scmOverrides:
+    - match: {scm: git, dir: override}
+      set:
+        patches:
+            - file: local.patch
+              if: !expr '"${ENABLE_PATCH}" == "1"'
+            - file: "${UNDEFINED_PATCH_PATH}"
+              if: "false"
+EOF
+checkout override -c conf/conditional -D ENABLE_PATCH=1
+expect_content other "$(ws override)/override/message"
+checkout override -c conf/conditional -D ENABLE_PATCH=0
+expect_content old "$(ws override)/override/message"
 
 # A changed checkoutScript is run again, even if the SCM is unchanged.
 checkout script

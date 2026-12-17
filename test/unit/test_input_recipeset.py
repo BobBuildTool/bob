@@ -2442,6 +2442,57 @@ class TestScmPatches(RecipesTmp, TestCase):
         self.writeRoot([])
         self.assertEqual(self.patches(["conf/local"]), [local])
 
+    def testConditionalRecipePatches(self):
+        """Disabled patches are neither substituted nor read"""
+        self.writePatch("recipes/fix-a.patch", "a")
+        self.writePatch("recipes/fix-b.patch", "b")
+        for variant in ("a", "b"):
+            with self.subTest(variant=variant):
+                self.writeRecipe("root", f"""\
+                    root: True
+                    environment:
+                        VARIANT: "{variant}"
+                    checkoutSCM:
+                        scm: git
+                        url: "https://example.invalid/root.git"
+                        dir: src
+                        patches:
+                            - file: fix-a.patch
+                              if: !expr '"${{VARIANT}}" == "a"'
+                            - file: fix-b.patch
+                              if: "$(eq,${{VARIANT}},b)"
+                            - file: "${{UNDEFINED}}.patch"
+                              if: "false"
+                            - files: "missing/*.patch"
+                              if: "false"
+                            - series: missing/series
+                              if: "false"
+                    buildScript: "true"
+                    packageScript: "true"
+                    """)
+                self.assertEqual(self.patches(), [(f"fix-{variant}.patch", variant)])
+
+    def testConditionalOverridePatches(self):
+        """Patches of scmOverrides may have conditions too"""
+        self.writePatch("conf/local.patch", "local")
+        self.writePatch("recipes/recipe.patch", "recipe")
+        with open(os.path.join("conf", "local.yaml"), "w") as f:
+            f.write(yaml.dump({
+                "scmOverrides" : [{
+                    "match" : { "scm" : "git" },
+                    "append" : { "patches" : [
+                        { "file" : "local.patch", "if" : "${LOCAL}" },
+                        { "file" : "${UNDEFINED}.patch", "if" : "false" },
+                    ]},
+                }],
+            }))
+        local = (os.path.abspath(os.path.join("conf", "local.patch")), "local")
+
+        self.writeRoot(["recipe.patch"], {"LOCAL" : "1"})
+        self.assertEqual(self.patches(["conf/local"]), [("recipe.patch", "recipe"), local])
+        self.writeRoot(["recipe.patch"], {"LOCAL" : "0"})
+        self.assertEqual(self.patches(["conf/local"]), [("recipe.patch", "recipe")])
+
     def testOverridePatchVariableMayHoldAbsolutePath(self):
         self.writePatch("elsewhere/fix.patch", "first")
         self.writeOverride("conf/local.yaml", "${PATCH_DIR}/fix.patch")

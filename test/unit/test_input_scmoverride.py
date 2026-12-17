@@ -4,12 +4,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from unittest import TestCase
+import json
 import os
 import yaml
 
 from bob.errors import ParseError
 from bob.scm import ScmOverride
-from bob.stringparser import Env
+from bob.stringparser import Env, IfExpression
 
 # The config directory is always absolute in the native format. See
 # RecipeSet.__parseUserConfig().
@@ -323,6 +324,104 @@ class TestScmOverride(TestCase):
         restored = ScmOverride.__new__(ScmOverride)
         restored.__setstate__(o.__getstate__())
         self.assertEqual(o, restored)
+
+    def testPatchConditions(self):
+        """Conditions of patches are evaluated for set and append"""
+        patches = [
+            { 'file' : "${P}/a.patch", 'if' : "${ENABLE}" },
+            { 'file' : "b.patch", 'strip' : 0, 'if' : IfExpression('"${ENABLE}" != "1"') },
+            { 'series' : "series" },
+        ]
+        for action in ("set", "append"):
+            with self.subTest(action=action):
+                o = ScmOverride({ action : { 'patches' : patches } })
+                match, scm = o.mangle(self.scm, Env({"P" : "fixes", "ENABLE" : "1"}))
+                self.assertTrue(match)
+                self.assertEqual(scm['patches'], [
+                    { 'file' : "fixes/a.patch" },
+                    { 'series' : "series" },
+                ])
+
+                # The conditions are kept for other environments
+                match, scm = o.mangle(self.scm, Env({"P" : "fixes", "ENABLE" : "0"}))
+                self.assertEqual(scm['patches'], [
+                    { 'file' : "b.patch", 'strip' : 0 },
+                    { 'series' : "series" },
+                ])
+
+    def testPatchConditionsState(self):
+        """Overrides with patch conditions are hashable and serializable"""
+        def make(expr):
+            return ScmOverride({ 'append' : { 'patches' : [
+                { 'file' : "a.patch", 'if' : IfExpression(expr) },
+                { 'file' : "b.patch", 'if' : "${ENABLE}" },
+            ] } })
+        o = make('"${ENABLE}" == "1"')
+        same = make('"${ENABLE}" == "1"')
+        other = make('"${ENABLE}" != "1"')
+        self.assertEqual(hash(o), hash(same))
+        self.assertEqual(len({ o, same, other }), 2)
+
+        # The state is persisted as JSON, e.g. for Jenkins
+        restored = ScmOverride.__new__(ScmOverride)
+        restored.__setstate__(json.loads(json.dumps(o.__getstate__())))
+        self.assertEqual(o, restored)
+        self.assertEqual(hash(o), hash(restored))
+        self.assertNotEqual(other, restored)
+        match, scm = restored.mangle(self.scm, Env({"ENABLE" : "1"}))
+        self.assertEqual(scm['patches'], [ { 'file' : "a.patch" }, { 'file' : "b.patch" } ])
+
+        # Expressions are shown with their tag
+        self.assertEqual(yaml.safe_load(str(o).replace("!expr", "")),
+            { 'append' : { 'patches' : [
+                { 'file' : "a.patch", 'if' : '("${ENABLE}") == ("1")' },
+                { 'file' : "b.patch", 'if' : "${ENABLE}" },
+            ] } })
+        self.assertIn("!expr", str(o))
+
+    def testExpressionsInStateAnywhere(self):
+        """Expressions in all verbatim values survive a JSON round trip.
+
+        Dictionaries that look like an encoded expression must not be
+        confused with one.
+        """
+        o = ScmOverride({
+            'match' : { 'if' : IfExpression('"${A}" == "1"') },
+            'set' : {
+                'headers' : {
+                    '!expr' : "literal",
+                    '!!bang' : [ IfExpression('"b" < "c"') ],
+                    'nested' : { '!expr' : IfExpression('"d" == "e"') },
+                },
+            },
+            'append' : { 'submodules' : [ { '!expr' : "x" } ] },
+        })
+        restored = ScmOverride.__new__(ScmOverride)
+        restored.__setstate__(json.loads(json.dumps(o.__getstate__())))
+        self.assertEqual(o, restored)
+        self.assertEqual(hash(o), hash(restored))
+        self.assertEqual(str(o), str(restored))
+
+    def testDisabledPatchesAreNotSubstituted(self):
+        """Disabled patches are neither substituted nor made absolute"""
+        o = ScmOverride({ 'append' : { 'patches' : [
+                            { 'file' : "${UNDEFINED}/a.patch", 'if' : "false" },
+                            "b.patch",
+                          ] },
+                          ScmOverride.PATCH_DIR : CONFIG_DIR })
+        match, scm = o.mangle(self.scm, Env())
+        self.assertEqual(scm['patches'], [ os.path.join(CONFIG_DIR, "b.patch") ])
+
+    def testInvalidPatches(self):
+        """Malformed patches of overrides are rejected"""
+        for action in ("set", "append"):
+            for patches in ("fix.patch", [ 1 ], [ { 'strip' : 1 } ],
+                            [ { 'file' : "a.patch", 'unknown' : 1 } ],
+                            [ { 'file' : "a.patch", 'if' : 1 } ]):
+                with self.subTest(action=action, patches=patches):
+                    o = ScmOverride({ action : { 'patches' : patches } })
+                    with self.assertRaisesRegex(ParseError, "scmOverrides::"+action):
+                        o.mangle(self.scm, Env())
 
     def testAppend(self):
         """Append to an existing list"""
