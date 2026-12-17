@@ -135,7 +135,7 @@ class ScmOverride:
         prop = "scmOverrides::{}: {}".format(action, key)
         if key == "patches":
             # Substitute first. A variable might hold an absolute path.
-            value = substitutePatches(value, lambda p: env.substitute(p, prop))
+            value = substitutePatches(value, env, prop)
             if self.__patchDir is not None:
                 value = makePatchPathsAbsolute(value, self.__patchDir)
         elif isinstance(value, str):

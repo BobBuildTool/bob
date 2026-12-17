@@ -13,6 +13,7 @@ updates the checkout, regardless of the current recipe.
 """
 
 from ..errors import BobError, BuildError, ParseError
+from ..stringparser import IfExpression
 from ..utils import hashDirectory
 import base64
 import hashlib
@@ -39,10 +40,11 @@ _PATCH_COMMAND = ['patch', '--batch', '--forward', '--unified', '--fuzz=0',
 _PATCH_ENV = {'LC_ALL': 'C'}
 
 # A plain string is a shortcut for a single 'file' with default 'strip'.
-PATCHES_SCHEMA = [schema.Or(str, schema.Schema({
+PATCHES_SCHEMA = schema.Schema([schema.Or(str, schema.Schema({
     schema.Or('file', 'files', 'series') : str,
     schema.Optional('strip') : int,
-}))]
+    schema.Optional('if') : schema.Or(str, IfExpression),
+}))])
 
 # The patches as recorded in the audit trail. See getManifest().
 AUDIT_PATCHES_SCHEMA = [schema.Schema({
@@ -227,13 +229,7 @@ def _resolvePaths(root, patches, loader):
 
 
 def _mapPatchPaths(patches, fun):
-    """Apply fun to all file names of a 'patches' list.
-
-    Malformed entries are passed as they are. They are rejected when the SCM
-    is validated.
-    """
-    if not isinstance(patches, list):
-        return patches
+    """Apply fun to all file names of a 'patches' list."""
     return [
         { k : (fun(v) if k in ('file', 'files', 'series') and isinstance(v, str)
                else v)
@@ -244,9 +240,30 @@ def _mapPatchPaths(patches, fun):
     ]
 
 
-def substitutePatches(patches, substitute):
-    """Apply string substitution to the file names of a 'patches' list."""
-    return _mapPatchPaths(patches, substitute)
+def substitutePatches(patches, env, prop):
+    """Apply environment to a 'patches' list.
+
+    Evaluate the 'if' condition of each patch, if present. For all remaining
+    patches applies string substitution to the file names.
+    """
+
+    # Mind the scmOverrides! They have a very loose schema, so we must validate
+    # here ourselves.
+    try:
+        patches = PATCHES_SCHEMA.validate(patches)
+    except schema.SchemaError as e:
+        raise ParseError(f"Error validating {prop}: {e}!")
+
+    enabledPatches = []
+    for patch in patches:
+        if isinstance(patch, dict):
+            # Preserve the condition for other checkout environments.
+            patch = patch.copy()
+            if not env.evaluate(patch.pop('if', None), prop + "::if"):
+                continue
+        enabledPatches.append(patch)
+
+    return _mapPatchPaths(enabledPatches, lambda path: env.substitute(path, prop))
 
 
 def makePatchPathsAbsolute(patches, baseDir):

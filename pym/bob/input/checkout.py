@@ -19,7 +19,7 @@ def Scm(spec, env, overrides, recipeSet):
         elif isinstance(v, dict):
             return { k1 : _substitute(k+"::"+k1, v1) for (k1, v1) in v.items() }
         elif k == 'patches':
-            return substitutePatches(v, lambda p: env.substitute(p, "checkoutSCM::patches"))
+            return substitutePatches(v, env, "checkoutSCM::patches")
         else:
             return v
 
