@@ -585,12 +585,13 @@ trail. See the `Python standard encodings
 <https://docs.python.org/3/library/codecs.html#standard-encodings>`_ for a list
 of possible encodings.
 
-Note that changing any of the audit files properties does not lead to a rebuild
-of affected packages. These settings do not influence the build result and
-therefore also do not contribute to variant management. If two identical
-packages use different audit file settings it is unspecified which setting is
-applied.  Therefore, keep the audit file settings static or ensure that they
-are configured consistent between package variants.
+.. note::
+    Unless the :ref:`policies-exactAudit` policy is enabled, changing any of
+    the audit files properties does not lead to a rebuild of affected packages.
+    Before Bob 1.4, these settings did not influence the build result and
+    therefore did not contribute to variant management. If two otherwise
+    identical packages use different audit file settings it was unspecified
+    which setting is applied.
 
 .. _configuration-recipes-scripts:
 
@@ -2143,6 +2144,12 @@ metaEnvironment variables are added to the audit no matter they are used in a st
 This predestines metaEnvironment variables to add the license type or version of a package.
 
 The :ref:`manpage-query-meta` command can be used to retrieve metaEnvironment variables.
+
+If the :ref:`policies-exactAudit` policy is enabled, the metaEnvironment
+variables are part of the :term:`Variant-Id` of all steps of the package.
+Changing them will rebuild the package. Otherwise they are not considered
+and a change will only be reflected in the audit trail once the package is
+rebuilt for other reasons.
 
 All metaEnvironment variables are subject to :ref:`string substitution
 <configuration-principle-subst>`, unless the :ref:`policies-substituteMetaEnv`
