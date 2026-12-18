@@ -3406,6 +3406,36 @@ class TestExactAuditPolicy(RecipesTmp, TestCase):
                 ir = MockIRStep.fromStep(step, MockIR)
                 self.assertEqual(runInEventLoop(variantId([ir])), [step.getVariantId()])
 
+    def testPackageDiff(self):
+        """Different audit settings are identified as package difference"""
+        from bob.pkgdiff import calcPackageDiffRecursive
+        self.setPolicy(True)
+        self.writeRecipe("r1", """\
+            root: True
+            depends:
+                - name: dep
+                  environment: { LICENSE: "foo" }
+            buildScript: "true"
+            packageScript: "true"
+            """)
+        self.writeRecipe("r2", """\
+            root: True
+            depends:
+                - name: dep
+                  environment: { LICENSE: "bar" }
+            buildScript: "true"
+            packageScript: "true"
+            """)
+        packages = self.generate()
+        r1 = packages.walkPackagePath("r1").getPackageStep()
+        r2 = packages.walkPackagePath("r2").getPackageStep()
+        chain = calcPackageDiffRecursive(r1, r2)
+        self.assertIsNotNone(chain)
+        left, right, field = chain[-1]
+        self.assertEqual(left.getPackage().getName(), "dep")
+        self.assertEqual(right.getPackage().getName(), "dep")
+        self.assertIsNone(field)
+
 
 class TestGlobalInherit(RecipesTmp, TestCase):
     """Tests for inheritAppend and inheritPrepend in config.yaml"""
