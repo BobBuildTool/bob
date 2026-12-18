@@ -1,0 +1,14 @@
+inherit: [case]
+root: True
+checkoutSCM:
+    -
+        scm: git
+        url: "${REPO_URL}"
+        commit: "${REPO_COMMIT}"
+        dir: src
+        patches: [status.patch]
+    -
+        scm: git
+        url: "${REPO_URL}"
+        branch: pristine
+        dir: src/sub

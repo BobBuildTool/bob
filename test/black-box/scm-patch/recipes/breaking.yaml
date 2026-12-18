@@ -1,0 +1,8 @@
+inherit: [case]
+root: True
+checkoutSCM:
+    scm: git
+    url: "${REPO_URL}"
+    branch: breaking
+    dir: src
+    patches: [breaking.patch]

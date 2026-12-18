@@ -1,0 +1,9 @@
+inherit: [case]
+root: True
+checkoutSCM:
+    scm: url
+    url: "${ARCHIVE_URL}"
+    digestSHA256: "${ARCHIVE_SHA256}"
+    extract: tar
+    dir: src
+    patches: [stack/first.patch, stack/second.patch]

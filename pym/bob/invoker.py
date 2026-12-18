@@ -619,12 +619,13 @@ class Invoker:
                 if mode == InvocationMode.SHELL:
                     ret = await self.callCommand(cmdArgs, env=env, specEnv=False)
                 elif mode in (InvocationMode.CALL, InvocationMode.UPDATE):
-                    for scm in self.__spec.preRunCmds:
-                        scm = getScm(scm)
+                    scms = [ getScm(scm) for scm in self.__spec.preRunCmds ]
+                    scmDirs = [ scm.getDirectory() for scm in scms ]
+                    for scm in scms:
                         if mode == InvocationMode.UPDATE and not scm.isLocal():
                             continue # Skip non-local SCMs on update-only
                         try:
-                            await scm.invoke(self, workspaceCreated)
+                            await scm.invoke(self, workspaceCreated, scmDirs)
                         except CmdFailedError as e:
                             self.error(scm.getSource(), "failed")
                             self.error(e.what)

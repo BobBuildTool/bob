@@ -1,0 +1,3 @@
+checkoutDeterministic: True
+buildScript: "true"
+packageScript: "true"

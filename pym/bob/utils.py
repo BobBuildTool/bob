@@ -602,15 +602,26 @@ class DirHasher:
         def check(self, prefix, name, st, process):
             return process(os.path.join(prefix, name) if name else prefix)
 
-    def __init__(self, basePath=None, ignoreDirs=None):
+    def __init__(self, basePath=None, ignoreDirs=None, ignorePaths=()):
+        """Hash a directory recursively.
+
+        By default, some directories (``.git``, ``.svn``, ...) and files
+        (``BaseDirList.txt``) are ignored wherever they occur. A list of
+        directory names passed as ``ignoreDirs`` replaces these defaults, i.e.
+        an empty list ignores nothing. The ``ignorePaths`` are files or
+        directories relative to the hashed directory that are ignored too.
+        """
         if basePath:
             self.__index = DirHasher.FileIndex(basePath)
         else:
             self.__index = DirHasher.NullIndex()
-        if ignoreDirs:
-            self.__ignoreDirs = DirHasher.IGNORE_DIRS | frozenset(os.fsencode(i) for i in ignoreDirs)
-        else:
+        if ignoreDirs is None:
             self.__ignoreDirs = DirHasher.IGNORE_DIRS
+            self.__ignoreFiles = DirHasher.IGNORE_FILES
+        else:
+            self.__ignoreDirs = frozenset(os.fsencode(i) for i in ignoreDirs)
+            self.__ignoreFiles = frozenset()
+        self.__ignorePaths = frozenset(os.fsencode(os.path.normpath(i)) for i in ignorePaths)
         self.size = 0
 
     def __hashEntry(self, prefix, entry, s):
@@ -647,6 +658,7 @@ class DirHasher:
                 for dirEntry in dirEntries:
                     f = dirEntry.name
                     e = os.path.join(path, f)
+                    if e in self.__ignorePaths: continue
                     try:
                         if dirEntry.is_dir(follow_symlinks=False):
                             # skip useless directories
@@ -655,7 +667,7 @@ class DirHasher:
                             f = f + os.fsencode(os.path.sep)
                         else:
                             # skip useless files
-                            if f in DirHasher.IGNORE_FILES: continue
+                            if f in self.__ignoreFiles: continue
                         entries.append((e, f, dirEntry.stat(follow_symlinks=False)))
                     except OSError as err:
                         logging.getLogger(__name__).warning("Cannot stat '%s': %s", e, str(err))
@@ -688,21 +700,24 @@ class DirHasher:
             self.__index.close()
 
 
-def _hashDirWithSize(path, index, ignoreDirs):
+def _hashDirWithSize(path, index, ignoreDirs, ignorePaths):
     global _hashDirWithSize
     try:
         from ._dirhasher import hash_directory_with_size
         _hashDirWithSize = hash_directory_with_size
     except ImportError:
-        _hashDirWithSize = lambda path, index, ignoreDirs: DirHasher(index, ignoreDirs).hashDirectory(path)
+        _hashDirWithSize = lambda path, index, ignoreDirs, ignorePaths: \
+            DirHasher(index, ignoreDirs, ignorePaths).hashDirectory(path)
 
-    return _hashDirWithSize(path, index, ignoreDirs)
+    return _hashDirWithSize(path, index, ignoreDirs, ignorePaths)
 
-def hashDirectory(path, index=None, ignoreDirs=None):
-    return _hashDirWithSize(path, index, ignoreDirs)[0]
+def hashDirectory(path, index=None, ignoreDirs=None, ignorePaths=()):
+    return _hashDirWithSize(path, index, ignoreDirs,
+                            [os.path.normpath(p) for p in ignorePaths])[0]
 
-def hashDirectoryWithSize(path, index=None, ignoreDirs=None):
-    return _hashDirWithSize(path, index, ignoreDirs)
+def hashDirectoryWithSize(path, index=None, ignoreDirs=None, ignorePaths=()):
+    return _hashDirWithSize(path, index, ignoreDirs,
+                            [os.path.normpath(p) for p in ignorePaths])
 
 def binStat(path):
     st = os.stat(path)

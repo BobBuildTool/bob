@@ -17,7 +17,7 @@ from ..stringparser import checkGlobList, Env, DEFAULT_STRING_FUNS, \
 from ..tty import InfoOnce, Warn, setColorMode
 from ..utils import compareVersion, binStat, updateDicRecursive, \
     getPlatformString, replacePath, getPlatformEnvWhiteList
-from .cache import PackagePickler, PackageUnpickler, YamlCache
+from .cache import InputFiles, PackagePickler, PackageUnpickler, YamlCache
 from .checkout import CheckoutAssert
 from .common import maybeGlob
 from .core import PathsConfig
@@ -28,6 +28,7 @@ from .validators import ArchiveValidator, AuditFilesValidator, MountValidator, \
     ScmValidator, ToolValidator, VarDefineValidator, wrapValidator, StrDictValidator
 import hashlib
 import fnmatch
+import io
 import os, os.path
 import re
 import schema
@@ -209,7 +210,8 @@ class RecipeSet:
                     'replacement' : str,
                     schema.Optional('substituteReplace') : bool,
                 })
-            })
+            }),
+            schema.Optional('append') : schema.Schema({ str : list }),
         }]),
         schema.Optional('layersInclude') : [str],
         schema.Optional('layersRequire') : [str],
@@ -341,6 +343,7 @@ class RecipeSet:
         self.__properties = {}
         self.__states = {}
         self.__cache = YamlCache()
+        self.__inputFiles = InputFiles(self.__cache)
         self.__stringFunctions = DEFAULT_STRING_FUNS.copy()
         self.__plugins = {}
         self.__commandConfig = {}
@@ -455,7 +458,8 @@ class RecipeSet:
                             'replacement' : str,
                             schema.Optional('substituteReplace') : bool,
                         })
-                    })
+                    }),
+                    schema.Optional('append') : schema.Schema({ str : list }),
                 }]),
                 lambda x: self.__scmOverrides.extend([ ScmOverride(o) for o in x ])
             ),
@@ -711,10 +715,13 @@ class RecipeSet:
         return self.__sandboxOpts.get("user")
 
     def loadBinary(self, path):
-        return self.__cache.loadBinary(path)
+        return self.__inputFiles.loadBinary(path)
+
+    def globFiles(self, pattern):
+        return self.__inputFiles.globFiles(pattern)
 
     def loadYaml(self, path, schema, default={}, preValidate=lambda x: None):
-        return self.__cache.loadYaml(path, schema, default, preValidate)
+        return self.__inputFiles.loadYaml(path, schema, default, preValidate)
 
     def parse(self, envOverrides={}, platform=getPlatformString(), recipesRoot="", command=None):
         try:
@@ -1023,6 +1030,16 @@ class RecipeSet:
 
     def __parseUserConfig(self, fileName):
         cfg = self.loadYaml(fileName, self.__userConfigSchema)
+        if "scmOverrides" in cfg:
+            # Patches are relative to the config file, not to the recipe.
+            # They are made absolute after string substitution.
+            patchDir = os.path.abspath(os.path.dirname(fileName))
+            cfg["scmOverrides"] = [
+                dict(o, **{ScmOverride.PATCH_DIR : patchDir})
+                if "patches" in o.get("set", {}) or "patches" in o.get("append", {})
+                else o
+                for o in cfg["scmOverrides"]
+            ]
         # merge settings by priority
         for (name, value) in sorted(cfg.items(), key=lambda i: self.__settings[i[0]].priority):
             self.__settings[name].merge(value)
@@ -1219,47 +1236,40 @@ class RecipeSet:
             raise ParseError("Class {} requested but not found.".format(className))
         return self.__classes[className]
 
-    def __generatePackages(self, pathsConfig, cacheKey, sandboxEnabled):
-        # use separate caches with and without sandbox
-        if sandboxEnabled:
-            cacheName = ".bob-packages-sb.pickle"
-        else:
-            cacheName = ".bob-packages.pickle"
-
-        # try to load the persisted packages
+    def __loadCachedPackages(self, cacheName, cacheData, pathsConfig, sandboxEnabled):
         try:
-            with open(cacheName, "rb") as f:
-                persistedCacheKey = f.read(len(cacheKey))
-                if cacheKey == persistedCacheKey:
-                    tmp = PackageUnpickler(f, self.getRecipe, self.__plugins,
-                                           pathsConfig).load()
-                    return tmp.refDeref([], {}, None, {}, pathsConfig)
-        except FileNotFoundError:
-            pass
+            tmp = PackageUnpickler(io.BytesIO(cacheData), self.getRecipe, self.__plugins,
+                                   pathsConfig).load()
+            cacheKey = self.__inputFiles.calcPostValidationDigest()
+            return (tmp.refDeref([], {}, None, {}, pathsConfig), cacheKey)
         except Exception as e:
             Warn("Could not load package cache: " + str(e)).show(cacheName)
 
-        # not cached -> calculate packages
+        # Seems like the cache was broken. Calculate it again.
+        return self.__generatePackages(cacheName, pathsConfig, sandboxEnabled)
+
+    def __generatePackages(self, cacheName, pathsConfig, sandboxEnabled):
         states = { n:s() for (n,s) in self.__states.items() }
         result = self.__rootRecipe.prepare(self.__rootEnv, sandboxEnabled, states)[0]
+        cacheKey = self.__inputFiles.calcPostValidationDigest()
 
         # save package tree for next invocation
         try:
             newCacheName = cacheName + ".new"
             with open(newCacheName, "wb") as f:
-                f.write(cacheKey)
+                self.__inputFiles.writeCacheHeader(f)
                 PackagePickler(f).dump(result)
             replacePath(newCacheName, cacheName)
         except OSError as e:
             Warn("Could not save package cache: " + str(e)).show(cacheName)
 
-        return result.refDeref([], {}, None, {}, pathsConfig)
+        return (result.refDeref([], {}, None, {}, pathsConfig), cacheKey)
+
 
     def generatePackages(self, nameFormatter, sandboxEnabled=False, stablePaths=None):
         """Generate package set.
 
-        The packages are calculated lazily when the package set is first
-        queried.
+        Must be called only once.
 
         :param nameFormatter: Function returning the workspace path for a
             given step.
@@ -1278,21 +1288,37 @@ class RecipeSet:
 
         :meta private:
         """
-        pathsConfig = PathsConfig(nameFormatter, stablePaths)
-        # calculate cache key for persisted packages
-        h = hashlib.sha1()
-        h.update(BOB_INPUT_HASH)
-        h.update(self.__cache.getDigest())
-        h.update(struct.pack("<I", len(self.__rootEnv)))
-        for (key, val) in sorted(self.__rootEnv.inspect().items()):
-            h.update(struct.pack("<II", len(key), len(val)))
-            h.update((key+val).encode('utf8'))
-        h.update(b'\x01' if sandboxEnabled else b'\x00')
-        cacheKey = h.digest()
+        # use separate caches with and without sandbox
+        if sandboxEnabled:
+            cacheName = ".bob-packages-sb.pickle"
+        else:
+            cacheName = ".bob-packages.pickle"
 
-        return PackageSet(cacheKey, self.__aliases, self.__stringFunctions,
-            lambda: self.__generatePackages(pathsConfig, cacheKey, sandboxEnabled),
-            self._queryMode or  self.__uiConfig.get('queryMode', 'nullglob'))
+        cacheKey = None
+        pathsConfig = PathsConfig(nameFormatter, stablePaths)
+        self.__inputFiles.calcPreValidationDigest(self.__rootEnv, sandboxEnabled)
+
+        # Try to validate the persisted packages. If the cache fits, packages
+        # may be read from there. Otherwise the packages must be calculated
+        # because additional files may be read during calculation (e.g. SCM
+        # patches) that need to be folded into the package tree cache key.
+        try:
+            with open(cacheName, "rb") as f:
+                if self.__inputFiles.validateCache(f):
+                    cacheKey = self.__inputFiles.calcPostValidationDigest()
+                    cacheData = f.read()
+                    getter = lambda: self.__loadCachedPackages(cacheName, cacheData,
+                                                               pathsConfig, sandboxEnabled)
+        except FileNotFoundError:
+            pass
+        except Exception as e:
+            Warn("Could not load package cache: " + str(e)).show(cacheName)
+
+        if cacheKey is None:
+            getter = lambda: self.__generatePackages(cacheName, pathsConfig, sandboxEnabled)
+
+        return PackageSet(cacheKey, self.__aliases, self.__stringFunctions, getter,
+            self._queryMode or self.__uiConfig.get('queryMode', 'nullglob'))
 
     def getPolicy(self, name, location=None):
         (policy, warning) = self.__policies[name]

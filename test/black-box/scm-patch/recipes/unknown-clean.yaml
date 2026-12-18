@@ -1,0 +1,8 @@
+inherit: [case]
+root: True
+checkoutSCM:
+    scm: git
+    url: "${REPO_URL}"
+    commit: "${REPO_COMMIT}"
+    dir: src
+    patches: [unknown-clean.patch]

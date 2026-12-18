@@ -8,6 +8,7 @@ from ..stringparser import IfExpression
 from ..tty import stepAction, INFO, TRACE, WARNING
 from ..utils import asHexStr, hashDirectory, emptyDirectory, tarfileOpen
 from .scm import Scm, ScmAudit
+from .patch import AUDIT_PATCHES_SCHEMA, PATCHES_SCHEMA
 import base64
 import functools
 import io
@@ -303,6 +304,7 @@ class ImportScm(Scm):
 
     DEFAULTS = {
         schema.Optional('dir') : str,
+        schema.Optional('patches') : PATCHES_SCHEMA,
         schema.Optional('prune') : bool,
         schema.Optional('recipeRelative') : bool,
         schema.Optional('pruneEmptyDirs') : bool,
@@ -365,8 +367,10 @@ class ImportScm(Scm):
 
         return ret
 
-    async def invoke(self, invoker, workspaceCreated):
+    async def _invoke(self, invoker, workspaceCreated):
         dest = invoker.joinPath(self.__dir)
+        if os.path.isdir(dest):
+            await self._prepareUpdate(invoker)
         os.makedirs(dest, exist_ok=True)
         if self.__prune: emptyDirectory(dest)
         if self.__data is None:
@@ -380,7 +384,7 @@ class ImportScm(Scm):
         else:
             unpackTree(self.__data, dest)
 
-    def asDigestScript(self):
+    def _asDigestScript(self):
         if self.__fixDigestBug:
             ret = self.__url + " " + self.__dir
         else:
@@ -426,7 +430,7 @@ class ImportScm(Scm):
     def calcLiveBuildId(self, workspacePath):
         return hashDirectory(os.path.join(workspacePath, self.__dir))
 
-    def getAuditSpec(self):
+    def _getAuditSpec(self):
         extra = {"url" : self.__url}
         if self.__filter: extra["filter"] = self.__filter
         if self.__pruneEmptyDirs: extra["pruneEmptyDirs"] = True
@@ -445,6 +449,7 @@ class ImportAudit(ScmAudit):
         'url' : str,
         schema.Optional('filter') : [str],
         schema.Optional('pruneEmptyDirs') : bool,
+        schema.Optional('patches') : AUDIT_PATCHES_SCHEMA,
     })
 
     async def _scanDir(self, workspace, dir, extra):

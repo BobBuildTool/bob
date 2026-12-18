@@ -6,12 +6,16 @@
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
+import base64
+import hashlib
 import os
+import pickle
 import textwrap
 import yaml
 
 from bob import DEBUG
 from bob.input.cache import YamlCache
+from bob.input.recipe import Recipe
 from bob.input.recipeset import RecipeSet, LayersConfig
 from bob.languages import StepSpec
 from bob.errors import ParseError, BobError
@@ -2357,6 +2361,216 @@ class TestScmDefaults(RecipesTmp, TestCase):
         self.assertFalse(props["extract"])
         self.assertEqual(props["stripComponents"], 1)
         self.assertEqual(props["fileName"], "downloaded_file")
+
+
+class TestScmPatches(RecipesTmp, TestCase):
+    """Resolution of the patch paths of recipes and scmOverrides"""
+
+    def writePatch(self, path, after):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, "w", newline="") as f:
+            f.write("--- a/message\n+++ b/message\n@@ -1 +1 @@\n-old\n+{}\n".format(after))
+
+    def writeRoot(self, patches, environment={}):
+        self.writeRecipe("root", yaml.dump({
+            "root" : True,
+            "environment" : environment,
+            "checkoutSCM" : {
+                "scm" : "git",
+                "url" : "https://example.invalid/root.git",
+                "dir" : "src",
+                "patches" : patches,
+            },
+            "buildScript" : "true",
+            "packageScript" : "true",
+        }))
+
+    def writeOverride(self, path, patch, action="set"):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(yaml.dump({
+                "scmOverrides" : [{ "match" : { "scm" : "git" },
+                                    action : { "patches" : [ patch ] } }],
+            }))
+
+    def patches(self, configFiles=[]):
+        """Return the resolved patches as (file, new content) tuples"""
+        recipes = RecipeSet()
+        recipes.setConfigFiles(configFiles)
+        recipes.parse()
+        pkg = recipes.generatePackages(lambda x,y: "unused").walkPackagePath("root")
+        [scm] = pkg.getCheckoutStep().getScmList()
+        return [ (p["file"], base64.b64decode(p["__data"]).decode().split("+")[-1].strip())
+                 for p in scm.getProperties(False)["patches"] ]
+
+    def testRecipePatchesAreSubstituted(self):
+        self.writePatch("recipes/fix-a.patch", "a")
+        self.writePatch("recipes/fix-b.patch", "b")
+        self.writeRoot(["fix-${VARIANT}.patch"], {"VARIANT" : "a"})
+        self.assertEqual(self.patches(), [("fix-a.patch", "a")])
+        self.writeRoot([{"files" : "fix-${VARIANT}.patch"}], {"VARIANT" : "b"})
+        self.assertEqual(self.patches(), [("fix-b.patch", "b")])
+
+    def testRecipePatchOutsideOfRecipeDirectory(self):
+        self.writePatch("patches/fix.patch", "first")
+        self.writeRoot(["../patches/fix.patch"])
+        self.assertEqual(self.patches(), [("../patches/fix.patch", "first")])
+
+    def testDefaultConfigPatchesAreRelativeToProjectRoot(self):
+        self.writeOverride("default.yaml", {"file" : "override.patch"})
+        self.writePatch("override.patch", "first")
+        self.writeRoot(["unused.patch"])
+        self.assertEqual(self.patches(), [(os.path.abspath("override.patch"), "first")])
+
+    def testUserConfigPatchesAreRelativeToConfigFile(self):
+        self.writeOverride("conf/local.yaml", "local.patch")
+        self.writePatch("conf/local.patch", "first")
+        self.writeRoot([])
+        self.assertEqual(self.patches(["conf/local"]),
+                         [(os.path.abspath(os.path.join("conf", "local.patch")), "first")])
+
+    def testScmOverrideAppendsPatches(self):
+        self.writeOverride("conf/local.yaml", "local.patch", "append")
+        self.writePatch("conf/local.patch", "local")
+        self.writePatch("recipes/recipe.patch", "recipe")
+        local = (os.path.abspath(os.path.join("conf", "local.patch")), "local")
+
+        self.writeRoot(["recipe.patch"])
+        self.assertEqual(self.patches(["conf/local"]), [("recipe.patch", "recipe"), local])
+
+        # An SCM without patches gets just the appended one
+        self.writeRoot([])
+        self.assertEqual(self.patches(["conf/local"]), [local])
+
+    def testConditionalRecipePatches(self):
+        """Disabled patches are neither substituted nor read"""
+        self.writePatch("recipes/fix-a.patch", "a")
+        self.writePatch("recipes/fix-b.patch", "b")
+        for variant in ("a", "b"):
+            with self.subTest(variant=variant):
+                self.writeRecipe("root", f"""\
+                    root: True
+                    environment:
+                        VARIANT: "{variant}"
+                    checkoutSCM:
+                        scm: git
+                        url: "https://example.invalid/root.git"
+                        dir: src
+                        patches:
+                            - file: fix-a.patch
+                              if: !expr '"${{VARIANT}}" == "a"'
+                            - file: fix-b.patch
+                              if: "$(eq,${{VARIANT}},b)"
+                            - file: "${{UNDEFINED}}.patch"
+                              if: "false"
+                            - files: "missing/*.patch"
+                              if: "false"
+                            - series: missing/series
+                              if: "false"
+                    buildScript: "true"
+                    packageScript: "true"
+                    """)
+                self.assertEqual(self.patches(), [(f"fix-{variant}.patch", variant)])
+
+    def testConditionalOverridePatches(self):
+        """Patches of scmOverrides may have conditions too"""
+        self.writePatch("conf/local.patch", "local")
+        self.writePatch("recipes/recipe.patch", "recipe")
+        with open(os.path.join("conf", "local.yaml"), "w") as f:
+            f.write(yaml.dump({
+                "scmOverrides" : [{
+                    "match" : { "scm" : "git" },
+                    "append" : { "patches" : [
+                        { "file" : "local.patch", "if" : "${LOCAL}" },
+                        { "file" : "${UNDEFINED}.patch", "if" : "false" },
+                    ]},
+                }],
+            }))
+        local = (os.path.abspath(os.path.join("conf", "local.patch")), "local")
+
+        self.writeRoot(["recipe.patch"], {"LOCAL" : "1"})
+        self.assertEqual(self.patches(["conf/local"]), [("recipe.patch", "recipe"), local])
+        self.writeRoot(["recipe.patch"], {"LOCAL" : "0"})
+        self.assertEqual(self.patches(["conf/local"]), [("recipe.patch", "recipe")])
+
+    def testOverridePatchVariableMayHoldAbsolutePath(self):
+        self.writePatch("elsewhere/fix.patch", "first")
+        self.writeOverride("conf/local.yaml", "${PATCH_DIR}/fix.patch")
+        # Backslashes would be taken as escapes by the string substitution
+        patchDir = os.path.abspath("elsewhere").replace(os.sep, "/")
+        self.writeRoot([], {"PATCH_DIR" : patchDir})
+        [(path, content)] = self.patches(["conf/local"])
+        self.assertEqual(os.path.normpath(path),
+                         os.path.abspath(os.path.join("elsewhere", "fix.patch")))
+        self.assertEqual(content, "first")
+
+
+class TestPackageCache(RecipesTmp, TestCase):
+    """Persisted package tree and its cache key"""
+
+    CACHE = ".bob-packages.pickle"
+
+    def setUp(self):
+        super().setUp()
+        self.writePatch("first")
+        self.writeRecipe("root", """\
+            root: True
+            checkoutSCM:
+                scm: git
+                url: "https://example.invalid/root.git"
+                patches: [fix.patch]
+            buildScript: "true"
+            packageScript: "true"
+            """)
+
+    def writePatch(self, after):
+        with open(os.path.join("recipes", "fix.patch"), "w", newline="") as f:
+            f.write("--- a/message\n+++ b/message\n@@ -1 +1 @@\n-old\n+{}\n".format(after))
+
+    def generate(self):
+        """Generate the packages. Return the cache key and if they were calculated."""
+        with patch.object(Recipe, "prepare", autospec=True,
+                          side_effect=Recipe.prepare) as prepare:
+            packages = super().generate()
+            self.assertEqual(packages.walkPackagePath("root").getName(), "root")
+            return packages.getCacheKey(), prepare.called
+
+    def testPackagesAreCached(self):
+        """The packages are loaded from the cache with the same key"""
+        key, calculated = self.generate()
+        self.assertTrue(calculated)
+        self.assertEqual(self.generate(), (key, False))
+
+        # The patches are read only when calculating the packages. Still,
+        # they are part of the cache key.
+        self.writePatch("second")
+        other, calculated = self.generate()
+        self.assertTrue(calculated)
+        self.assertNotEqual(other, key)
+        self.assertEqual(self.generate(), (other, False))
+
+    def testBrokenPackageCacheIsRecalculated(self):
+        """Packages are calculated again if the cache cannot be loaded despite a valid header"""
+        key, calculated = self.generate()
+
+        # Keep the header (digest and input files) but break the packages
+        with open(self.CACHE, "rb") as f:
+            f.read(hashlib.sha1().digest_size)
+            pickle.load(f)
+            header = f.tell()
+            f.seek(0)
+            data = f.read(header)
+        with open(self.CACHE, "wb") as f:
+            f.write(data + b"garbage")
+
+        warnObjMock = MagicMock()
+        warnClassMock = MagicMock(return_value=warnObjMock)
+        with patch('bob.input.recipeset.Warn', warnClassMock):
+            self.assertEqual(self.generate(), (key, True))
+        self.assertIn("Could not load package cache", warnClassMock.call_args.args[0])
+
+        # The cache was written again
+        self.assertEqual(self.generate(), (key, False))
 
 
 class TestAliases(RecipesTmp, TestCase):

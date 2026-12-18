@@ -8,6 +8,7 @@ from ..stringparser import isTrue, IfExpression
 from ..tty import WarnOnce, stepAction, INFO, TRACE, WARNING
 from ..utils import check_output, joinLines, run, removeUserFromUrl
 from .scm import Scm, ScmAudit, ScmStatus, ScmTaint
+from .patch import AUDIT_PATCHES_SCHEMA, PATCHES_SCHEMA
 from shlex import quote
 from textwrap import dedent, indent
 from xml.etree import ElementTree
@@ -58,6 +59,20 @@ def getRefBranchTagCommit(spec):
 
     return (ref, branch, tag, commit)
 
+GIT_STATUS_ARGS = ('status', '--porcelain', '--ignore-submodules=all')
+
+def classifyGitStatus(output):
+    """Classify the output of 'git status --porcelain'.
+
+    Every entry means that files are modified. Entries that are staged
+    (first column) or added to the index as intent-to-add (' A', ' R')
+    modify the index too. Returns the lists of both kinds of entries.
+    """
+    files = output.splitlines()
+    index = [ l for l in files if l[0] not in " ?" or l[1] in "AR" ]
+    return (files, index)
+
+
 class GitScm(Scm):
 
     __DEFAULTS = {
@@ -91,6 +106,7 @@ class GitScm(Scm):
     DEFAULTS = {
         **__DEFAULTS,
         schema.Optional('dir') : str,
+        schema.Optional('patches') : PATCHES_SCHEMA,
     }
 
     SCHEMA = schema.Schema({
@@ -206,7 +222,7 @@ class GitScm(Scm):
             config += [ "-c", "protocol.file.allow=always" ]
         return config
 
-    async def invoke(self, invoker, workspaceCreated, switch=False):
+    async def _invoke(self, invoker, workspaceCreated, switch=False):
         alternatesFile = invoker.joinPath(self.__dir, ".git/objects/info/alternates")
 
         # make sure the git directory exists
@@ -354,6 +370,9 @@ class GitScm(Scm):
         else:
             branchExists = False
 
+        if headValid:
+            await self._prepareUpdate(invoker)
+
         if not headValid or not branchExists:
             # New checkout or branch does not exist yet. That's easy...
             await invoker.checkCommand(["git", "checkout",
@@ -416,6 +435,8 @@ class GitScm(Scm):
                         invoker.fail("Plain git-fetch in", self.__dir,
                             "did not download the requested commit and the explicit fetch failed!",
                             returncode=ok)
+            if head == 0:
+                await self._prepareUpdate(invoker)
             await invoker.checkCommand(["git", "checkout", "-q", "--no-recurse-submodules",
                 self.__commit if self.__commit else "tags/"+self.__tag], cwd=self.__dir)
             # FIXME: will not be called again if interrupted!
@@ -437,12 +458,19 @@ class GitScm(Scm):
             await invoker.checkCommand(fetchCmd, retries=self.__retries, cwd=self.__dir)
             fetchHead = await invoker.checkOutputCommand(["git", "rev-parse", "FETCH_HEAD"],
                                                          cwd=self.__dir)
-            if self.__rebase and oldUpstreamCommit:
+            if head == 0 and not switch and self.__rebase and fetchHead == oldUpstreamCommit:
+                # Upstream did not move. Nothing to rebase.
+                pass
+            elif self.__rebase and oldUpstreamCommit:
+                if head == 0:
+                    await self._prepareUpdate(invoker)
                 await invoker.checkCommand(
                     ["git", "-c", "submodule.recurse=0", "rebase", "--onto",
                      fetchHead, oldUpstreamCommit],
                     cwd=self.__dir)
             else:
+                if head == 0:
+                    await self._prepareUpdate(invoker)
                 await invoker.checkCommand(["git", "checkout", "-q", "--no-recurse-submodules",
                     fetchHead], cwd=self.__dir)
 
@@ -472,6 +500,7 @@ class GitScm(Scm):
         elif switch:
             # We're switching the ref. There we will actively change the branch which
             # is normally forbidden.
+            await self._prepareUpdate(invoker)
             if await invoker.callCommand(["git", "show-ref", "-q", "--verify",
                                           "refs/heads/" + self.__branch],
                                          cwd=self.__dir):
@@ -489,10 +518,26 @@ class GitScm(Scm):
         elif (await invoker.checkOutputCommand(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=self.__dir)) == self.__branch:
             # pull only if on original branch
             preUpdate = await self.__updateSubmodulesPre(invoker)
-            await self.__forwardBranch(invoker, oldUpstreamCommit)
+            if await self.__upstreamMoved(invoker, oldUpstreamCommit):
+                await self._prepareUpdate(invoker)
+                await self.__forwardBranch(invoker, oldUpstreamCommit)
             await self.__updateSubmodulesPost(invoker, preUpdate)
         else:
             invoker.warn("Not updating", self.__dir, "because branch was changed manually...")
+
+    async def __upstreamMoved(self, invoker, oldUpstreamCommit):
+        """Check if forwarding the branch would change anything."""
+        upstream = "refs/remotes/origin/" + self.__branch
+        if self.__rebase:
+            if oldUpstreamCommit is None:
+                return True # unknown -> must rebase
+            newUpstreamCommit = await invoker.checkOutputCommand(
+                ["git", "rev-parse", "--verify", "-q", upstream], cwd=self.__dir)
+            return newUpstreamCommit != oldUpstreamCommit
+        else:
+            # Fast-forward is a no-op if upstream is already contained.
+            return (await invoker.callCommand(["git", "merge-base", "--is-ancestor",
+                                               upstream, "HEAD"], cwd=self.__dir)) != 0
 
     async def __forwardBranch(self, invoker, oldUpstreamCommit):
         if self.__rebase:
@@ -641,7 +686,7 @@ class GitScm(Scm):
                 await self.__updateSubmodulesPost(invoker, subMods[p],
                                                   os.path.join(base, p))
 
-    def canSwitch(self, oldScm):
+    def _canSwitch(self, oldScm):
         diff = self._diffSpec(oldScm)
         if "scm" in diff:
             return False
@@ -675,7 +720,7 @@ class GitScm(Scm):
             return False
         return True
 
-    async def switch(self, invoker, oldScm):
+    async def _switch(self, invoker, oldScm):
         # Special handling for repositories that are in a detached HEAD state.
         # While it is technically ok to make an inline switch, the user can
         # only recover his old commit(s) from the reflog. This is confusing and
@@ -711,10 +756,10 @@ class GitScm(Scm):
 
         # Try to checkout new state in old workspace. If something fails the
         # old attic logic will take over.
-        await self.invoke(invoker, False, True)
+        await self._invoke(invoker, False, True)
         return True
 
-    def asDigestScript(self):
+    def _asDigestScript(self):
         """Return forward compatible stable string describing this git module.
 
         The format is "url rev-spec dir" where rev-spec depends on the given reference.
@@ -841,12 +886,12 @@ class GitScm(Scm):
         return bool(self.__tag) or bool(self.__commit) or \
                 bool(not self.__rebase and self.__ref)
 
-    def hasJenkinsPlugin(self):
+    def _hasJenkinsPlugin(self):
         # Cloning a subset of submodules is not supported by the Jenkins
         # git-plugin. Fall back to our implementation in this case.
         return not isinstance(self.__submodules, list)
 
-    def callGit(self, workspacePath, *args, check=True):
+    def callGit(self, workspacePath, *args, check=True, strip=True):
         cmdLine = ['git']
         cmdLine.extend(args)
         cwd = os.path.join(workspacePath, self.__dir)
@@ -861,9 +906,23 @@ class GitScm(Scm):
                 return ""
         except OSError as e:
             raise BuildError("Error calling git: " + str(e))
-        return output.strip()
+        return output.strip() if strip else output
 
-    def status(self, workspacePath):
+    def _getMetadataIgnores(self):
+        return GitAudit.METADATA_IGNORES
+
+    def __statusModified(self, workspacePath, status, prefix, *args):
+        """Add the modifications that 'git status' reports."""
+        output = self.callGit(workspacePath, *args, *GIT_STATUS_ARGS, strip=False)
+        files, index = classifyGitStatus(output)
+        if files:
+            status.add(ScmTaint.modified, joinLines("> {}modified:".format(prefix),
+                indent("\n".join(files), '   ')))
+        if index:
+            status.add(ScmTaint.modified_meta, joinLines("> {}index modified:".format(prefix),
+                indent("\n".join(index), '   ')))
+
+    def _status(self, workspacePath):
         status = ScmStatus()
         try:
             onCorrectBranch = False
@@ -911,10 +970,7 @@ class GitScm(Scm):
                         f"> rev '{self.__ref}': expected: '{refCommit}', actual: {currentCommit}")
 
             # Check for modifications wrt. checked out commit
-            output = self.callGit(workspacePath, 'status', '--porcelain', '--ignore-submodules=all')
-            if output:
-                status.add(ScmTaint.modified, joinLines("> modified:",
-                    indent(output, '   ')))
+            self.__statusModified(workspacePath, status, "")
 
             # The following shows all unpushed commits reachable by any ref
             # (local branches, stash, detached HEAD, etc).
@@ -1000,12 +1056,8 @@ class GitScm(Scm):
                     "> submodule '{}' switched commit: configured: '{}', actual: '{}'"
                         .format(subPath, commit, realCommit))
 
-            output = self.callGit(workspacePath, "-C", subPath, 'status',
-                '--porcelain', '--ignore-submodules=all')
-            if output:
-                status.add(ScmTaint.modified, joinLines(
-                    "> submodule '{}' modified:".format(subPath),
-                    indent(output, '   ')))
+            self.__statusModified(workspacePath, status,
+                "submodule '{}' ".format(subPath), "-C", subPath)
 
             output = self.callGit(workspacePath, "-C", subPath, 'log',
                 '--oneline', '--decorate', '--all', '--not', '--remotes', '--tags')
@@ -1018,7 +1070,7 @@ class GitScm(Scm):
                 self.__recurseSubmodules, subPath)
 
 
-    def getAuditSpec(self):
+    def _getAuditSpec(self):
         extra = {
             'submodules' : self.__submodules,
             'recurseSubmodules' : self.__recurseSubmodules,
@@ -1086,6 +1138,8 @@ class GitScm(Scm):
 
 class GitAudit(ScmAudit):
 
+    METADATA_IGNORES = ([], ['.git'])
+
     SCHEMA = schema.Schema({
         'type' : 'git',
         'dir' : str,
@@ -1093,6 +1147,8 @@ class GitAudit(ScmAudit):
         'commit' : str,
         'description' : str,
         'dirty' : bool,
+        schema.Optional('patches') : AUDIT_PATCHES_SCHEMA,
+        schema.Optional('modified') : bool,
         schema.Optional('submodules') : schema.Or(bool, [str]),
         schema.Optional('recurseSubmodules') : bool,
     })
@@ -1190,6 +1246,32 @@ class GitAudit(ScmAudit):
 
         return False
 
+    async def _scanModified(self, workspace, dir):
+        """Classify 'git status' like GitScm._status().
+
+        Done for the checked out submodules too. Submodules that are missing,
+        are checked out unexpectedly or are on another commit are modified
+        files, like the ``dirty`` flag.
+        """
+        dir = os.path.join(workspace, dir)
+        files = self.__dirty
+        meta = False
+        try:
+            subs = await check_output(["git", "submodule", "--quiet", "foreach",
+                "--recursive", 'echo "$displaypath"'], cwd=dir,
+                universal_newlines=True, errors='replace')
+            for sub in ["."] + subs.splitlines():
+                output = await check_output(["git", "-C", sub, *GIT_STATUS_ARGS],
+                    cwd=dir, universal_newlines=True, errors='replace')
+                subFiles, subIndex = classifyGitStatus(output)
+                files = files or bool(subFiles)
+                meta = meta or bool(subIndex)
+        except subprocess.CalledProcessError as e:
+            raise BuildError("Git audit failed: " + str(e))
+        except OSError as e:
+            raise BuildError("Error calling git: " + str(e))
+        return (files, meta)
+
     def _load(self, data):
         self.__dir = data["dir"]
         self.__remotes = data["remotes"]
@@ -1198,6 +1280,7 @@ class GitAudit(ScmAudit):
         self.__dirty = data["dirty"]
         self.__submodules = data.get("submodules")
         self.__recurseSubmodules = data.get("recurseSubmodules")
+        self._modified = data.get("modified")
 
     def dump(self):
         ret = {
@@ -1212,6 +1295,8 @@ class GitAudit(ScmAudit):
             ret["submodules"] = self.__submodules
         if self.__recurseSubmodules is not None:
             ret["recurseSubmodules"] = self.__recurseSubmodules
+        if self._modified is not None:
+            ret["modified"] = self._modified
         return ret
 
     def getStatusLine(self):

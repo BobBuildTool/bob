@@ -648,8 +648,8 @@ class TestSCMs(RecipeCommon, TestCase):
         self.assertEqual(l[1].getDirectory(), "foo/bar")
         self.assertFalse(l[1].hasJenkinsPlugin())
 
-    def testNestedJenkinsMixedPluginBad(self):
-        """Nested plugin SCMs inside non-plugin SCMs are rejected"""
+    def testNestedJenkinsMixedPluginFallback(self):
+        """Nested plugin SCMs inside non-plugin SCMs do not use the plugin"""
         recipe = {
             "checkoutSCM" : [
                 {
@@ -664,11 +664,22 @@ class TestSCMs(RecipeCommon, TestCase):
                     "url" : "http://bob.test/test.git",
                     "dir" : "foo/bar",
                 },
+                {
+                    "scm" : "git",
+                    "url" : "http://bob.test/other.git",
+                    "dir" : "baz",
+                },
             ],
             "buildScript" : "true",
         }
-        with self.assertRaises(ParseError):
-            self.parseAndPrepare(recipe)
+        c = self.parseAndPrepare(recipe).getCheckoutStep()
+        l = c.getScmList()
+        self.assertTrue(l[1].hasJenkinsPlugin())
+        # SCM plugins run first. The nested git SCM must be checked out after
+        # the cvs SCM, though.
+        self.assertEqual(c._coreStep.getJenkinsPluginScms(), [l[2]])
+        self.assertEqual([ s["dir"] for s in c._coreStep.getJenkinsPreRunCmds() ],
+                         ["foo", "foo/bar"])
 
 
 class TestEnvironment(RecipeCommon, TestCase):

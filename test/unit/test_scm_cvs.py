@@ -79,3 +79,27 @@ class TestCvsScmStatus(TestCase):
         s = self.statusCvsScm()
         self.assertEqual(s.flags, {ScmTaint.modified})
         self.assertTrue(s.dirty)
+
+    def cvs(self, *args):
+        subprocess.check_call(['cvs', '-Q', '-d', self.cvsroot] + list(args),
+                              cwd=self.repodir)
+
+    def testAdded(self):
+        """Untracked files are file modifications. Adding them modifies the meta data too."""
+        with open(os.path.join(self.repodir, "new.txt"), "w") as f:
+            f.write("new")
+        self.assertEqual(self.statusCvsScm().flags, {ScmTaint.modified})
+        self.cvs('add', 'new.txt')
+        s = self.statusCvsScm()
+        self.assertEqual(s.flags, {ScmTaint.modified, ScmTaint.modified_meta})
+        self.assertTrue(s.dirty)
+
+    def testRemoved(self):
+        """Missing files are reported as meta data modification, like remote changes"""
+        os.unlink(os.path.join(self.repodir, "test.txt"))
+        s = self.statusCvsScm()
+        self.assertEqual(s.flags, {ScmTaint.modified_meta})
+        self.assertTrue(s.dirty)
+        self.cvs('remove', 'test.txt')
+        self.assertEqual(self.statusCvsScm().flags,
+                         {ScmTaint.modified, ScmTaint.modified_meta})

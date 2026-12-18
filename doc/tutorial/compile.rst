@@ -225,6 +225,7 @@ Status codes:
 
 * ``U`` : Unpushed commits (Git only)
 * ``u`` : unpushed commits on local branch (Git only)
+* ``I`` : Modified SCM meta data, e.g. staged changes or properties.
 * ``M`` : Modified sources.
 * ``S`` : Switched. Could be different tag, commitId, branch or URL.
 * ``O`` : Overridden. This Scm is overridden

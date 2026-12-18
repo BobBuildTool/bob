@@ -3,15 +3,35 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from ..errors import ParseError
+from ..errors import BuildError, ParseError
+from ..stringparser import IfExpression
 from ..utils import joinLines
+from .patch import PatchOverlay, forgetPatches, getPatchStatus, isPatchedStateUnchanged, \
+    makePatchPathsAbsolute, overlayFingerprint, removePatches, substitutePatches
 from abc import ABCMeta, abstractmethod
+import asyncio
 from enum import Enum
 from shlex import quote
 import fnmatch
+import os
 import re
 
 SYNTHETIC_SCM_PROPS = frozenset(('__source', 'recipe', 'overridden'))
+
+def nestedScmPaths(directory, scmDirs):
+    """Return the SCM directories below a directory, relative to it.
+
+    The ``scmDirs`` are the directories of all SCMs of a workspace. The
+    directory itself and SCMs that are not below it are not returned.
+    """
+    directory = os.path.normpath(directory)
+    prefix = "" if directory == "." else directory + os.sep
+    ret = []
+    for d in scmDirs:
+        d = os.path.normpath(d)
+        if d != directory and d != "." and d.startswith(prefix):
+            ret.append(d[len(prefix):])
+    return ret
 
 def _freezeValue(value):
     """Recursively turn a (possibly nested) value into a hashable one.
@@ -26,22 +46,65 @@ def _freezeValue(value):
         return tuple(_freezeValue(v) for v in value)
     return value
 
+def _encodeValue(value):
+    """Recursively make a value of an override json-serializable.
+
+    The values of 'match', 'set' and 'append' are taken verbatim from the
+    configuration. They may hold IfExpression objects anywhere. These are
+    encoded as ``{ "!expr" : "..." }``. To keep the encoding unambiguous, all
+    dictionary keys that start with "!" are escaped by another "!".
+    """
+    if isinstance(value, IfExpression):
+        return { '!expr' : str(value) }
+    elif isinstance(value, dict):
+        return { (("!" + k) if isinstance(k, str) and k.startswith("!") else k)
+                    : _encodeValue(v)
+                 for k, v in value.items() }
+    elif isinstance(value, list):
+        return [ _encodeValue(v) for v in value ]
+    return value
+
+def _decodeValue(value):
+    """Reverse _encodeValue()."""
+    if isinstance(value, dict):
+        if value.keys() == { '!expr' }:
+            return IfExpression(value['!expr'])
+        return { (k[1:] if isinstance(k, str) and k.startswith("!") else k)
+                    : _decodeValue(v)
+                 for k, v in value.items() }
+    elif isinstance(value, list):
+        return [ _decodeValue(v) for v in value ]
+    return value
+
 class ScmOverride:
+    # Internal key of an override. Relative patch file names are taken
+    # relative to this directory. Set for overrides from user config files.
+    PATCH_DIR = "__patchDir"
+
     def __init__(self, override):
         self.__match = override.get("match", {})
         self.__del = override.get("del", [])
         self.__set = override.get("set", {})
         self.__if = override.get("if", None)
         self.__replace = override.get("replace", {})
+        self.__append = override.get("append", {})
+        self.__patchDir = override.get(self.PATCH_DIR)
 
     def __getstate__(self):
         # We don't persis the if-condition because it has already been
         # evaluated after the initial SCM instance was created. It's also not
-        # json-serializable becuase of the IfExpression object.
-        return (self.__match, self.__del, self.__set, self.__replace)
+        # json-serializable becuase of the IfExpression object. Other values
+        # may hold IfExpression objects too (e.g. conditions of patches). They
+        # are kept but must be encoded for the same reason.
+        return (_encodeValue(self.__match), self.__del,
+                _encodeValue(self.__set), self.__replace,
+                _encodeValue(self.__append), self.__patchDir)
 
     def __setstate__(self, s):
-        (self.__match, self.__del, self.__set, self.__replace) = s
+        (match, self.__del, set, self.__replace, append, self.__patchDir) = s
+        self.__match = _decodeValue(match)
+        self.__set = _decodeValue(set)
+        self.__append = _decodeValue(append)
         self.__if = None
 
     def __doesMatch(self, scm, env):
@@ -58,18 +121,33 @@ class ScmOverride:
 
     def __hash__(self):
         return hash((_freezeValue(self.__match), frozenset(self.__del),
-            _freezeValue(self.__set), _freezeValue(self.__replace)))
+            _freezeValue(self.__set), _freezeValue(self.__replace),
+            _freezeValue(self.__append), self.__patchDir))
 
     def __eq__(self, other):
-        return ((self.__match, self.__del, self.__set, self.__replace) ==
-            (other.__match, other.__del, other.__set, other.__replace))
+        return ((self.__match, self.__del, self.__set, self.__replace,
+                 self.__append, self.__patchDir) ==
+            (other.__match, other.__del, other.__set, other.__replace,
+             other.__append, other.__patchDir))
+
+    def __substValue(self, env, action, key, value):
+        """Substitute a value of the 'set' or 'append' action."""
+        prop = "scmOverrides::{}: {}".format(action, key)
+        if key == "patches":
+            # Substitute first. A variable might hold an absolute path.
+            value = substitutePatches(value, env, prop)
+            if self.__patchDir is not None:
+                value = makePatchPathsAbsolute(value, self.__patchDir)
+        elif isinstance(value, str):
+            value = env.substitute(value, prop)
+        return value
 
     def __applyEnv(self, env):
         rm = [ env.substitute(d, "scmOverrides::del") for d in self.__del ]
-        set = {
-            k : env.substitute(v, "scmOverrides::set: "+k) if isinstance(v, str) else v
-            for (k,v) in self.__set.items()
-        }
+        set = { k : self.__substValue(env, "set", k, v)
+                for (k,v) in self.__set.items() }
+        append = { k : self.__substValue(env, "append", k, v)
+                   for (k,v) in self.__append.items() }
         replace = {}
         for (key, subst) in self.__replace.items():
             pattern = subst["pattern"]
@@ -82,12 +160,12 @@ class ScmOverride:
             except re.error as e:
                 raise ParseError("Invalid scmOverrides replace pattern: '{}': {}"
                     .format(e.pattern, str(e)))
-        return rm, set, replace
+        return rm, set, replace, append
 
     def mangle(self, scm, env):
         ret = False
         if self.__doesMatch(scm, env):
-            rm, set, replace = self.__applyEnv(env)
+            rm, set, replace, append = self.__applyEnv(env)
 
             ret = True
             scm = scm.copy()
@@ -97,16 +175,29 @@ class ScmOverride:
             for (key, (pat, repl)) in replace.items():
                 if key in scm:
                     scm[key] = pat.sub(repl, scm[key])
+            for (key, values) in append.items():
+                if key not in scm:
+                    scm[key] = list(values)
+                elif isinstance(scm[key], list):
+                    scm[key] = scm[key] + values
+                else:
+                    raise ParseError("scmOverrides: cannot append to '{}': not a list ({})"
+                                        .format(key, type(scm[key]).__name__))
         return ret, scm
 
     def __str__(self):
         import yaml
+        class Dumper(yaml.SafeDumper):
+            pass
+        Dumper.add_representer(IfExpression,
+            lambda dumper, cond: dumper.represent_scalar('!expr', str(cond)))
         spec = {}
         if self.__match: spec['match'] = self.__match
         if self.__del: spec['del'] = self.__del
         if self.__set: spec['set'] = self.__set
         if self.__replace: spec['replace'] = self.__replace
-        return yaml.dump(spec, default_flow_style=False).rstrip()
+        if self.__append: spec['append'] = self.__append
+        return yaml.dump(spec, Dumper=Dumper, default_flow_style=False).rstrip()
 
 
 class ScmTaint(Enum):
@@ -118,7 +209,10 @@ class ScmTaint(Enum):
      - attic - Recipe changed. Will be moved to attic.
      - collides - New checkout but obstructed by existing file.
      - error - Something went really wrong when getting status.
-     - modified -  The SCM has been modified wrt. checked out commit.
+     - modified -  Files of the SCM have been modified wrt. checked out commit.
+     - modified_meta - The meta data of the SCM has been modified, e.g. staged
+       changes, properties or scheduled additions and removals. This is not
+       necessarily visible in the files.
      - new - New checkout.
      - overridden - A scmOverrides entry applies.
      - switched - The SCM branch/tag/commit was changed by the user.
@@ -130,8 +224,10 @@ class ScmTaint(Enum):
     collides = 'C'
     error = 'E'
     modified = 'M'
+    modified_meta = 'I'
     new = 'N'
     overridden = 'O'
+    patched = 'P'
     switched = 'S'
     unknown = '?'
     unpushed_main = 'U'
@@ -168,14 +264,14 @@ class ScmStatus:
         """
         Is SCM is dirty?
 
-        Could be: errors, modified files or switched to another
+        Could be: errors, modified files or meta data or switched to another
         branch/tag/commit/repo.  Unpushed commits on the configured branch also
         count as dirty because they are locally commited changes that are not
         visible upstream. On the other hand unpushed changes on unrelated
         branches (unpushed_local) do not count.
         """
-        return bool(self.flags & {ScmTaint.modified, ScmTaint.error,
-            ScmTaint.switched, ScmTaint.unpushed_main})
+        return bool(self.flags & {ScmTaint.modified, ScmTaint.modified_meta,
+            ScmTaint.error, ScmTaint.switched, ScmTaint.unpushed_main})
 
     @property
     def error(self):
@@ -221,6 +317,9 @@ class ScmStatus:
         else:
             self.__flags[flag] = description
 
+    def remove(self, flag):
+        self.__flags.pop(flag, None)
+
     def merge(self, other):
         for flag,description in other.__flags.items():
             self.add(flag, description)
@@ -245,6 +344,7 @@ class Scm(metaclass=ABCMeta):
             spec.get("dir", ".") + ", url:" + spec.get("url", "?")
         self.__recipe = spec["recipe"]
         self.__overrides = overrides
+        self.__patches = PatchOverlay(spec) if spec.get("patches") else None
 
     def _diffSpec(self, oldScm):
         oldSpec = oldScm.getProperties(False)
@@ -256,6 +356,8 @@ class Scm(metaclass=ABCMeta):
 
         ret -= SYNTHETIC_SCM_PROPS
         ret -= {"if"}
+        # Patches are handled by switch() of the base class
+        ret -= {"patches"}
         return ret
 
     def _getRecipe(self):
@@ -299,18 +401,93 @@ class Scm(metaclass=ABCMeta):
         }
         if not pretty:
             ret["__source"] = self.__source
+        if self.__patches is not None:
+            ret["patches"] = self.__patches.getProperties(pretty)
         return ret
 
+    async def invoke(self, invoker, workspaceCreated, scmDirs=()):
+        """Execute the SCM checkout with the passed invoker instance.
+
+        Runs the actual SCM (see :meth:`_invoke`) and applies the patches
+        afterwards, if any. The ``scmDirs`` are the directories of all SCMs
+        of the workspace. Nested SCMs are excluded from the fingerprint of
+        the patched directory (see :meth:`status`).
+        """
+        # The SCM calls _prepareUpdate() before it modifies an existing
+        # checkout. If it does not touch the workspace, the patches stay. A
+        # fresh checkout has no patches applied. Normally, postAttic() was
+        # called already but the directory might have been removed by other
+        # means.
+        workspace = invoker.joinPath()
+        fresh = workspaceCreated or not os.path.isdir(invoker.joinPath(self.getDirectory()))
+        if fresh:
+            forgetPatches(workspace, self.getDirectory())
+        await self._invoke(invoker, workspaceCreated)
+        if self.__patches is None:
+            return
+
+        # The patched directory is only considered unmodified later if the
+        # sources were pristine before the patches were applied.
+        loop = asyncio.get_running_loop()
+        async def isPristine():
+            if fresh: return True
+            status = await loop.run_in_executor(None, self._status, workspace)
+            return status.flags.isdisjoint({ScmTaint.modified,
+                ScmTaint.modified_meta, ScmTaint.error})
+        async def fingerprint():
+            return await loop.run_in_executor(None, self.__patchFingerprint,
+                                              workspace, scmDirs)
+        await self.__patches.apply(invoker, self.getDirectory(), isPristine,
+                                   fingerprint)
+
+    def __patchFingerprint(self, workspacePath, scmDirs):
+        ignoreDirs, ignorePaths = self._getMetadataIgnores()
+        return overlayFingerprint(workspacePath, self.getDirectory(), ignoreDirs,
+            list(ignorePaths) + nestedScmPaths(self.getDirectory(), scmDirs))
+
+    def _getMetadataIgnores(self):
+        """Return the meta data of the SCM in its directory.
+
+        Returns a tuple of directory names that are ignored anywhere and of
+        paths relative to the SCM directory. They are excluded from the
+        fingerprint of patched directories. Nothing else is ignored.
+        """
+        return ([], [])
+
+
     @abstractmethod
-    async def invoke(self, invoker):
+    async def _invoke(self, invoker, workspaceCreated):
         """Execute the SCM checkout with the passed invoker instance.
 
         Everything must be done with the passed invoker instance. It will be
         configured for the right workspace and will do the logging, error
         handling and so on...
+
+        The implementation must call :meth:`_prepareUpdate` before it
+        modifies an existing checkout.
         """
 
+    async def _prepareUpdate(self, invoker):
+        """Announce that an existing checkout is about to be modified.
+
+        SCM implementations must call this in _invoke() and _switch() before
+        they change files of an existing checkout. This removes the patches
+        so that the SCM operates on pristine sources. The patches are applied
+        again after the SCM finished. Calling it more than once, or when the
+        workspace is not modified in the end, is harmless.
+        """
+        await removePatches(invoker, self.getDirectory())
+
     def canSwitch(self, oldScm):
+        """Determine if an inline switch of a checkout from oldScm is
+        possible.
+
+        The judgement is done by :meth:`_canSwitch`. Changes of the patches
+        are always possible.
+        """
+        return self._canSwitch(oldScm)
+
+    def _canSwitch(self, oldScm):
         """Determine if an inline switch of a checkout from oldScm is
         possible.
 
@@ -319,11 +496,25 @@ class Scm(metaclass=ABCMeta):
         may return True. It must return False in any other case. In case it
         returns True the Scm.switch() method will be invoked to do the acutal
         switch in the workspace. This might still fail if the workspace is in
-        an unexpected state.
+        an unexpected state. Changes of the patches need not be considered.
         """
         return False
 
-    async def switch(self, workspacePath, oldScm):
+    async def switch(self, invoker, oldScm):
+        """Try to switch the checkout in the workspace from oldScm.
+
+        Removes the applied patches and lets the SCM do the actual switch
+        (see :meth:`_switch`). The patches of this SCM are applied by the
+        following :meth:`invoke`. If the patches cannot be removed, the switch
+        fails and the checkout is moved to the attic.
+        """
+        try:
+            await self._prepareUpdate(invoker)
+        except BuildError as e:
+            invoker.fail("Cannot switch:", e.slogan)
+        return await self._switch(invoker, oldScm)
+
+    async def _switch(self, invoker, oldScm):
         """Try to switch the checkout in the workspace from oldScm.
 
         If the switch succeeds then the checkout won't be moved to the attic.
@@ -332,8 +523,18 @@ class Scm(metaclass=ABCMeta):
         """
         return False
 
-    @abstractmethod
     def asDigestScript(self):
+        """Return forward compatible stable string describing this SCM.
+
+        See :meth:`_asDigestScript`. The patches are part of the description.
+        """
+        ret = self._asDigestScript()
+        if self.__patches is not None:
+            ret += self.__patches.asDigestScript()
+        return ret
+
+    @abstractmethod
+    def _asDigestScript(self):
         """Return forward compatible stable string describing this SCM.
 
         The string should represent what the SCM checks out. This is different
@@ -352,7 +553,15 @@ class Scm(metaclass=ABCMeta):
         return None
 
     def hasJenkinsPlugin(self):
-        """Does this SCM use a Jenins plugin?"""
+        """Does this SCM use a Jenkins plugin?
+
+        SCMs with patches never use a plugin. The plugins do not know about
+        the patches and cannot remove them before updating a workspace.
+        """
+        return self.__patches is None and self._hasJenkinsPlugin()
+
+    def _hasJenkinsPlugin(self):
+        """Does this SCM have a Jenkins plugin?"""
         return False
 
     @abstractmethod
@@ -388,7 +597,35 @@ class Scm(metaclass=ABCMeta):
         """
         return False
 
-    def status(self, workspacePath):
+    def status(self, workspacePath, scmDirs=()):
+        """Get SCM work-space status.
+
+        See :meth:`_status`. The applied patches are not considered as
+        modification if the sources were unmodified before they were applied
+        and nothing changed since then. Modifications of the SCM meta data
+        (:attr:`ScmTaint.modified_meta`) cannot be caused by patches. They
+        always keep the ``modified`` flag. The ``scmDirs`` are the directories
+        of all SCMs of the workspace. Changes in nested SCMs are not
+        considered.
+        """
+        status = self._status(workspacePath)
+        patched = getPatchStatus(workspacePath, self.getDirectory())
+        if patched == "unknown":
+            status.add(ScmTaint.error, '> unknown state of patches')
+        elif patched == "applied" and ScmTaint.modified in status.flags and \
+             ScmTaint.modified_meta not in status.flags and \
+             self.__isPatchedStateUnchanged(workspacePath, scmDirs):
+            status.remove(ScmTaint.modified)
+        if self.__patches is not None:
+            status.add(ScmTaint.patched)
+        return status
+
+    def __isPatchedStateUnchanged(self, workspacePath, scmDirs):
+        ignoreDirs, ignorePaths = self._getMetadataIgnores()
+        return isPatchedStateUnchanged(workspacePath, self.getDirectory(), ignoreDirs,
+            list(ignorePaths) + nestedScmPaths(self.getDirectory(), scmDirs))
+
+    def _status(self, workspacePath):
         """Get SCM work-space status.
 
         The purpose of this method is to return the status of the given
@@ -399,6 +636,12 @@ class Scm(metaclass=ABCMeta):
         This method is called when building with --clean-checkout. If the
         returned ScmStatus objects 'error' or 'dirty' properties are True then
         the SCM is moved to the attic, while clean directories are not.
+
+        Modifications of files must be reported as ``modified``.
+        Modifications of the meta data of the SCM, that are not necessarily
+        visible in the files, must be reported as ``modified_meta``. Only the
+        former can be caused by patches and are thus hidden if the patches
+        were applied cleanly (see :meth:`status`).
         """
 
         return ScmStatus()
@@ -408,6 +651,20 @@ class Scm(metaclass=ABCMeta):
         return self.__overrides
 
     def getAuditSpec(self):
+        """Return spec for audit trail generation.
+
+        See :meth:`_getAuditSpec`. The patches are added to the extra meta
+        information.
+        """
+        spec = self._getAuditSpec()
+        if spec is None or self.__patches is None:
+            return spec
+        typ, directory, extra = spec
+        extra = extra.copy()
+        extra['patches'] = self.__patches.getManifest()
+        return typ, directory, extra
+
+    def _getAuditSpec(self):
         """Return spec for audit trail generation.
 
         Must return a tuple of three elements. The first element is a string that
@@ -434,14 +691,47 @@ class Scm(metaclass=ABCMeta):
         return None
 
     def postAttic(self, workspace):
-        pass
+        """Called after the SCM directory was moved to the attic.
+
+        Nested directories are moved too. Their patches are forgotten.
+        """
+        forgetPatches(workspace, self.getDirectory())
+
 
 class ScmAudit(metaclass=ABCMeta):
+    # Meta data of the SCM in its directory: names of directories anywhere and
+    # paths relative to the directory. See Scm._getMetadataIgnores().
+    METADATA_IGNORES = ([], [])
+
+    # Concluded modification state. None if unknown.
+    _modified = None
+
     @classmethod
-    async def fromDir(cls, workspace, dir, extra):
-        """Create SCM audit record by scanning a directory"""
+    async def fromDir(cls, workspace, dir, extra, scmDirs=()):
+        """Create SCM audit record by scanning a directory.
+
+        Concludes if the sources were modified by the user, if the SCM can
+        detect modifications (see :meth:`_scanModified`). Like :meth:`Scm.status`,
+        cleanly applied patches are not considered as modification. An
+        unknown state of the patches is a modification. The ``scmDirs`` are
+        the directories of all SCMs of the workspace. Changes in nested SCMs
+        are not considered.
+        """
         scm = cls()
         await scm._scanDir(workspace, dir, extra)
+        modified = await scm._scanModified(workspace, dir)
+        if modified is not None:
+            files, meta = modified
+            if extra.get('patches'):
+                if getPatchStatus(workspace, dir) == "unknown":
+                    files = True
+                elif files and not meta:
+                    ignoreDirs, ignorePaths = cls.METADATA_IGNORES
+                    ignorePaths = list(ignorePaths) + nestedScmPaths(dir, scmDirs)
+                    files = not await asyncio.get_running_loop().run_in_executor(
+                        None, isPatchedStateUnchanged, workspace, dir, ignoreDirs,
+                        ignorePaths)
+            scm._modified = files or meta
         return scm
 
     @classmethod
@@ -455,6 +745,17 @@ class ScmAudit(metaclass=ABCMeta):
     async def _scanDir(self, workspace, dir):
         """Scan directory for SCM"""
         pass
+
+    async def _scanModified(self, workspace, dir):
+        """Scan directory for modifications.
+
+        Called after :meth:`_scanDir`. Must return a tuple of two bools that
+        tell if files or meta data of the SCM (e.g. staged changes) were
+        modified. Like ``modified`` and ``modified_meta`` of
+        :meth:`Scm._status`. Returns None if the SCM cannot detect
+        modifications.
+        """
+        return None
 
     @abstractmethod
     def _load(self, data):

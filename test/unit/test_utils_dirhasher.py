@@ -11,19 +11,20 @@ import errno
 import hashlib
 
 import os
+import shutil
 import sys
 import time
 from bob.utils import hashFile, binStat, DirHasher, canSymlink
 
 try:
     from bob._dirhasher import hash_directory_with_size
-    def rustHashDirectory(path, index=None, ignoreDirs=None):
-        return hash_directory_with_size(path, index, ignoreDirs)[0]
+    def rustHashDirectory(path, index=None, ignoreDirs=None, ignorePaths=()):
+        return hash_directory_with_size(path, index, ignoreDirs, list(ignorePaths))[0]
 except ImportError:
     rustHashDirectory = None
 
-def pyHashDirectory(path, index=None, ignoreDirs=None):
-    return DirHasher(index, ignoreDirs).hashDirectory(path)[0]
+def pyHashDirectory(path, index=None, ignoreDirs=None, ignorePaths=()):
+    return DirHasher(index, ignoreDirs, ignorePaths).hashDirectory(path)[0]
 
 
 class TestHashFile(TestCase):
@@ -116,6 +117,53 @@ class CommonHashDirTests:
                     "640f516de78fba0b6d2ddde4451000f142d06b0d"))
             sum2 = self.hashDirectory(tmp)
             self.assertEqual(sum1, sum2)
+
+    def makeTree(self, tmp, *paths):
+        for p in paths:
+            p = os.path.join(tmp, p)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, 'wb') as f:
+                f.write(b'abc')
+
+    def testIgnorePaths(self):
+        """Ignored paths are relative to the hashed directory"""
+        with TemporaryDirectory() as tmp:
+            self.makeTree(tmp, "keep", "a/b/x", "b/x", os.path.join("a", "file"))
+            full = self.hashDirectory(tmp)
+            ignored = self.hashDirectory(tmp, None, None, [os.path.join("a", "b"), "a/file"])
+            self.assertNotEqual(full, ignored)
+
+            # Same name at other places is still hashed
+            self.assertNotEqual(ignored,
+                self.hashDirectory(tmp, None, None, ["a/b", "a/file", "b"]))
+
+            # An ignored path is the same as a missing one
+            shutil.rmtree(os.path.join(tmp, "a", "b"))
+            os.unlink(os.path.join(tmp, "a", "file"))
+            self.assertEqual(ignored, self.hashDirectory(tmp))
+            self.assertEqual(ignored, self.hashDirectory(tmp, None, None, ["a/b", "a/file"]))
+
+    def testReplaceDefaultIgnores(self):
+        """A list of ignored directories replaces the default ignores"""
+        with TemporaryDirectory() as tmp:
+            self.makeTree(tmp, "keep", ".git/config", "sub/.svn/x",
+                          "sub/BaseDirList.txt", "CVS/Entries")
+            default = self.hashDirectory(tmp)
+            everything = self.hashDirectory(tmp, None, [])
+            onlyCvs = self.hashDirectory(tmp, None, ["CVS"])
+            self.assertNotEqual(default, everything)
+            self.assertNotEqual(default, onlyCvs)
+            self.assertNotEqual(everything, onlyCvs)
+
+            # Without the default ignored entries, the default is the same as
+            # ignoring nothing.
+            shutil.rmtree(os.path.join(tmp, ".git"))
+            shutil.rmtree(os.path.join(tmp, "sub", ".svn"))
+            os.unlink(os.path.join(tmp, "sub", "BaseDirList.txt"))
+            self.assertEqual(self.hashDirectory(tmp), self.hashDirectory(tmp, None, []))
+            onlyCvs = self.hashDirectory(tmp, None, ["CVS"])
+            shutil.rmtree(os.path.join(tmp, "CVS"))
+            self.assertEqual(onlyCvs, self.hashDirectory(tmp, None, []))
 
     def testRenameDirectory(self):
         """Test that renaming directories has an influence on the checksum"""
@@ -446,14 +494,14 @@ class TestHashDirCompat(TestCase):
             os.symlink("dangling", os.path.join(root, "sub", "dangling"))
             os.symlink("sub", os.path.join(root, "dirlink"))
 
-    def check(self, path, index=False, ignoreDirs=None):
+    def check(self, path, index=False, ignoreDirs=None, ignorePaths=()):
         results = []
         impls = ["py", "rust"]
         funs = [pyHashDirectory, rustHashDirectory]
         for name, func in zip(impls, funs):
             indexPath = os.path.join(self.tmp.name, name + ".bin") if index else None
-            results.append(func(path, indexPath, ignoreDirs))
-            results.append(func(path, indexPath, ignoreDirs)) # run again with index cache
+            results.append(func(path, indexPath, ignoreDirs, ignorePaths))
+            results.append(func(path, indexPath, ignoreDirs, ignorePaths)) # run again with index cache
         self.assertEqual(results[0], results[1])
         self.assertEqual(results[0], results[2])
         self.assertEqual(results[0], results[3])
@@ -463,6 +511,12 @@ class TestHashDirCompat(TestCase):
         d1 = self.check(self.root)
         d2 = self.check(self.root, ignoreDirs=["ign"])
         self.assertNotEqual(d1, d2)
+        d3 = self.check(self.root, ignoreDirs=[])
+        self.assertNotEqual(d1, d3)
+        self.assertNotEqual(d2, d3)
+        d4 = self.check(self.root, ignorePaths=["sub/ign", "a"])
+        self.assertNotEqual(d1, d4)
+        self.check(self.root, True, [], ["sub/deep"])
         self.check(os.path.join(self.root, "dirlink"))
         self.check(os.path.join(self.root, "sub"))
 

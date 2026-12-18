@@ -836,12 +836,14 @@ cd {ROOT}
 
             # Always check for SCMs but don't fail if we did not execute the step
             if step.isCheckoutStep():
+                scmDirs = list(step.getScmDirectories().keys())
                 for scm in step.getScmList():
                     auditSpec = scm.getAuditSpec()
                     if auditSpec is not None:
                         (typ, dir, extra) = auditSpec
                         try:
-                            await audit.addScm(typ, step.getWorkspacePath(), dir, extra)
+                            await audit.addScm(typ, step.getWorkspacePath(), dir,
+                                               extra, scmDirs)
                         except BobError as e:
                             if executed: raise
                             stepMessage(step, "AUDIT", "WARNING: cannot audit SCM: {} ({})"
@@ -1355,10 +1357,11 @@ cd {ROOT}
 
             if self.__cleanCheckout:
                 # check state of SCMs and invalidate if the directory is dirty
+                oldScmDirs = [ d for d, _ in checkoutsFromState(oldCheckoutState) ]
                 for (scmDir, (scmDigest, scmSpec)) in checkoutsFromState(oldCheckoutState):
                     if scmDigest != checkoutState.get(scmDir, (None, None))[0]: continue
                     if not os.path.exists(os.path.join(prettySrcPath, scmDir)): continue
-                    if scmMap[scmDir].status(checkoutStep.getWorkspacePath()).dirty:
+                    if scmMap[scmDir].status(checkoutStep.getWorkspacePath(), oldScmDirs).dirty:
                         # Invalidate scmDigest to forcibly move it away in the loop below.
                         # Do not use None here to distinguish it from a non-existent directory.
                         oldCheckoutState[scmDir] = (False, scmSpec)

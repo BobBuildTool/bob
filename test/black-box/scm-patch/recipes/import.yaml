@@ -1,0 +1,7 @@
+inherit: [case]
+root: True
+checkoutSCM:
+    scm: import
+    url: import
+    dir: src
+    patches: [import.patch]

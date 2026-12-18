@@ -11,6 +11,7 @@ from ..utils import asHexStr, hashFile, removeUserFromUrl, replacePath, \
 from ..webdav import WebDav, WebdavError, WebdavAlreadyExistsError, \
         WebdavNotFoundError, WebdavNotModifiedError
 from .scm import Scm, ScmAudit
+from .patch import AUDIT_PATCHES_SCHEMA, PATCHES_SCHEMA
 from http.client import HTTPException
 from abc import abstractmethod
 import asyncio
@@ -169,11 +170,18 @@ class Extractor():
         self.strip = strip
         self.separateDownload = separateDownload
 
-    async def _extract(self, cmds, invoker, dirCreated, stdout=None):
+    def _getCanaryPath(self, invoker):
         destination = self.getCompressedFilePath(invoker)
         (destDir, destFile) = os.path.split(destination)
-        canary = os.path.join(destDir, "."+destFile+".extracted")
-        if dirCreated or isYounger(destination, canary):
+        return os.path.join(destDir, "."+destFile+".extracted")
+
+    def needsExtraction(self, invoker, dirCreated):
+        return dirCreated or isYounger(self.getCompressedFilePath(invoker),
+                                       self._getCanaryPath(invoker))
+
+    async def _extract(self, cmds, invoker, dirCreated, stdout=None):
+        canary = self._getCanaryPath(invoker)
+        if self.needsExtraction(invoker, dirCreated):
             for cmd in cmds:
                 if callable(cmd):
                     # Native extraction in Python
@@ -350,6 +358,7 @@ class UrlScm(Scm):
     DEFAULTS = {
         **__DEFAULTS,
         schema.Optional('dir') : str,
+        schema.Optional('patches') : PATCHES_SCHEMA,
     }
 
     SCHEMA = schema.Schema({
@@ -745,7 +754,7 @@ class UrlScm(Scm):
 
         return None
 
-    def canSwitch(self, oldScm):
+    def _canSwitch(self, oldScm):
         diff = self._diffSpec(oldScm)
         if "scm" in diff:
             return False
@@ -769,7 +778,7 @@ class UrlScm(Scm):
         # the same. Changing the fileMode is also trivial.
         return diff.issubset({"digestSHA1", "digestSHA256", "digestSHA512", "fileMode"})
 
-    async def switch(self, invoker, oldScm):
+    async def _switch(self, invoker, oldScm):
         # Update fileMode here because invoke() does not touch the file if it
         # already exists.
         if self.__fileMode is not None and self.__fileMode != oldScm.__fileMode:
@@ -781,7 +790,7 @@ class UrlScm(Scm):
         # does not match.
         return True
 
-    async def invoke(self, invoker, workspaceCreated):
+    async def _invoke(self, invoker, workspaceCreated):
         if not os.path.isdir(invoker.joinPath(self.__dir)):
             os.makedirs(invoker.joinPath(self.__dir), exist_ok=True)
             workspaceCreated = True
@@ -844,9 +853,11 @@ class UrlScm(Scm):
 
         # Run optional extractors
         if extractor is not None:
+            if not workspaceCreated and extractor.needsExtraction(invoker, workspaceCreated):
+                await self._prepareUpdate(invoker)
             await extractor.extract(invoker, workspaceCreated)
 
-    def asDigestScript(self):
+    def _asDigestScript(self):
         """Return forward compatible stable string describing this url.
 
         The format is "digest dir extract" if a SHA checksum was specified.
@@ -874,7 +885,7 @@ class UrlScm(Scm):
                (self.__digestSha256 is not None) or \
                (self.__digestSha512 is not None)
 
-    def getAuditSpec(self):
+    def _getAuditSpec(self):
         return ("url", os.path.join(self.__dir, self.__fn),
                 {"url" : self.__url})
 
@@ -912,6 +923,7 @@ class UrlScm(Scm):
         return extractor
 
     def postAttic(self, workspace):
+        super().postAttic(workspace)
         if self.__separateDownload:
             # os.path.exists returns False if os.pardir is in the path -> normalize it
             downloadDestination = os.path.normpath(os.path.join(workspace, os.pardir, "download", self.__dir))
@@ -928,6 +940,7 @@ class UrlAudit(ScmAudit):
             'value' : str
         },
         schema.Optional('url') : str, # Added in Bob 0.16
+        schema.Optional('patches') : AUDIT_PATCHES_SCHEMA,
     })
 
     async def _scanDir(self, workspace, dir, extra):

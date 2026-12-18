@@ -1,0 +1,7 @@
+inherit: [case]
+root: True
+checkoutSCM:
+    scm: svn
+    url: "${SVN_URL}"
+    dir: src
+    patches: [svn-status.patch]

@@ -336,6 +336,9 @@ class IfExpression():
     def __eq__(self, other):
         return isinstance(other, IfExpression) and self.__expr == other.__expr
 
+    def __hash__(self):
+        return hash(str(self.__expr))
+
     def __lt__(self, other): return NotImplemented
     def __le__(self, other): return NotImplemented
     def __gt__(self, other): return NotImplemented

@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from .scm import Scm, ScmTaint, ScmStatus
+from .patch import PATCHES_SCHEMA
 import re
 import schema
 import os
@@ -12,7 +13,8 @@ import subprocess
 class CvsScm(Scm):
 
     DEFAULTS = {
-        schema.Optional('dir') : str
+        schema.Optional('dir') : str,
+        schema.Optional('patches') : PATCHES_SCHEMA,
     }
 
     __SCHEMA = {
@@ -61,7 +63,7 @@ class CvsScm(Scm):
 
         return ret
 
-    async def invoke(self, invoker, workspaceCreated):
+    async def _invoke(self, invoker, workspaceCreated):
         # If given a ":ssh:" cvsroot, translate that to CVS_RSH using ssh, and ":ext:"
         # (some versions of CVS do that internally)
         m = re.match('^:ssh:(.*)', self.__cvsroot)
@@ -73,7 +75,9 @@ class CvsScm(Scm):
             rootarg=self.__cvsroot
         revarg = ["-r", "{rev}".format(rev=self.__rev)] if self.__rev != None else ["-A"]
 
-        if not os.path.isdir(invoker.joinPath(self.__dir, "CVS")):
+        if os.path.isdir(invoker.joinPath(self.__dir, "CVS")):
+            await self._prepareUpdate(invoker)
+        else:
             # Workaround: CVS 1.12.13 refuses to checkout with '-d .' when using remote access
             #   cvs checkout: existing repository /home/stefan/cvsroot does not match /home/stefan/cvsroot/cxxtest
             #   cvs checkout: ignoring module cxxtest
@@ -93,7 +97,7 @@ class CvsScm(Scm):
         await invoker.checkCommand(["cvs", "-qz3", "-d", rootarg, "up", "-dP"] + revarg +
             [self.__dir], env=env)
 
-    def asDigestScript(self):
+    def _asDigestScript(self):
         # Describe what we do: just all the parameters concatenated.
         revarg = "-r {rev}".format(rev=self.__rev) if self.__rev != None else "-A"
         return "{cvsroot} {revarg} {module} {dir}".format(cvsroot=self.__cvsroot,
@@ -110,7 +114,10 @@ class CvsScm(Scm):
         # tag or branch.
         return False
 
-    def status(self, workspacePath):
+    def _getMetadataIgnores(self):
+        return (['CVS'], [])
+
+    def _status(self, workspacePath):
         # Check directories
         workDir = os.path.join(workspacePath, self.__dir)
         cvsDir = os.path.join(workDir, 'CVS')
@@ -171,9 +178,17 @@ class CvsScm(Scm):
             #   ? = untracked (could be file forgotten to add)
             # We therefore interpret every nonempty output as a modification
             # (ignoring spurious extra output such as "cvs update: Updating...").
-            output = "\n".join('   '+i for i in output.splitlines() if re.match('^[^ ] ', i))
-            if output:
-                status.add(ScmTaint.modified, "> modified:\n"+output)
+            # Additions, removals and conflicts modify the files as well as the
+            # meta data in the CVS directories. Updates could be caused by
+            # missing files or remote changes. They are considered as meta data
+            # modifications.
+            lines = [ i for i in output.splitlines() if re.match('^[^ ] ', i) ]
+            files = [ '   '+i for i in lines if i[0] not in "UP" ]
+            if files:
+                status.add(ScmTaint.modified, "> modified:\n" + "\n".join(files))
+            meta = [ '   '+i for i in lines if i[0] not in "M?" ]
+            if meta:
+                status.add(ScmTaint.modified_meta, "> meta data modified:\n" + "\n".join(meta))
 
         return status
 
