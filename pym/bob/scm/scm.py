@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from ..errors import BuildError, ParseError
+from ..stringparser import IfExpression
 from ..utils import joinLines
 from .patch import PatchOverlay, forgetPatches, getPatchStatus, isPatchedStateUnchanged, \
     makePatchPathsAbsolute, overlayFingerprint, removePatches, substitutePatches
@@ -45,6 +46,36 @@ def _freezeValue(value):
         return tuple(_freezeValue(v) for v in value)
     return value
 
+def _encodeValue(value):
+    """Recursively make a value of an override json-serializable.
+
+    The values of 'match', 'set' and 'append' are taken verbatim from the
+    configuration. They may hold IfExpression objects anywhere. These are
+    encoded as ``{ "!expr" : "..." }``. To keep the encoding unambiguous, all
+    dictionary keys that start with "!" are escaped by another "!".
+    """
+    if isinstance(value, IfExpression):
+        return { '!expr' : str(value) }
+    elif isinstance(value, dict):
+        return { (("!" + k) if isinstance(k, str) and k.startswith("!") else k)
+                    : _encodeValue(v)
+                 for k, v in value.items() }
+    elif isinstance(value, list):
+        return [ _encodeValue(v) for v in value ]
+    return value
+
+def _decodeValue(value):
+    """Reverse _encodeValue()."""
+    if isinstance(value, dict):
+        if value.keys() == { '!expr' }:
+            return IfExpression(value['!expr'])
+        return { (k[1:] if isinstance(k, str) and k.startswith("!") else k)
+                    : _decodeValue(v)
+                 for k, v in value.items() }
+    elif isinstance(value, list):
+        return [ _decodeValue(v) for v in value ]
+    return value
+
 class ScmOverride:
     # Internal key of an override. Relative patch file names are taken
     # relative to this directory. Set for overrides from user config files.
@@ -62,13 +93,18 @@ class ScmOverride:
     def __getstate__(self):
         # We don't persis the if-condition because it has already been
         # evaluated after the initial SCM instance was created. It's also not
-        # json-serializable becuase of the IfExpression object.
-        return (self.__match, self.__del, self.__set, self.__replace,
-                self.__append, self.__patchDir)
+        # json-serializable becuase of the IfExpression object. Other values
+        # may hold IfExpression objects too (e.g. conditions of patches). They
+        # are kept but must be encoded for the same reason.
+        return (_encodeValue(self.__match), self.__del,
+                _encodeValue(self.__set), self.__replace,
+                _encodeValue(self.__append), self.__patchDir)
 
     def __setstate__(self, s):
-        (self.__match, self.__del, self.__set, self.__replace,
-            self.__append, self.__patchDir) = s
+        (match, self.__del, set, self.__replace, append, self.__patchDir) = s
+        self.__match = _decodeValue(match)
+        self.__set = _decodeValue(set)
+        self.__append = _decodeValue(append)
         self.__if = None
 
     def __doesMatch(self, scm, env):
