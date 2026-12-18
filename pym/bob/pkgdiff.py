@@ -21,6 +21,12 @@ def dumpTools(step, weak):
         if name in toolDep
     }
 
+def dumpAuditFiles(step):
+    return {
+        name : { "filename" : fileName, "encoding" : encoding }
+        for name, (fileName, encoding) in step.getAuditFileNames().items()
+    }
+
 def dumpPackage(package):
     recipe = package.getRecipe()
 
@@ -61,6 +67,7 @@ def dumpPackage(package):
             k : v for k, v in checkoutStep.getEnv().items()
             if k in recipe.checkoutVarsWeak
         }
+        doc["checkoutAuditFiles"] = dumpAuditFiles(checkoutStep)
 
     buildStep = package.getBuildStep()
     if buildStep.isValid():
@@ -80,6 +87,7 @@ def dumpPackage(package):
             k : v for k, v in buildStep.getEnv().items()
             if k in recipe.buildVarsWeak
         }
+        doc["buildAuditFiles"] = dumpAuditFiles(buildStep)
 
     packageStep = package.getPackageStep()
     doc["meta"]["packageVariantId"] = asHexStr(packageStep.getVariantId())
@@ -93,6 +101,7 @@ def dumpPackage(package):
         k : v for k, v in packageStep.getEnv().items()
         if k in recipe.packageVarsWeak
     }
+    doc["packageAuditFiles"] = dumpAuditFiles(packageStep)
     doc["packageNetAccess"] = packageStep.hasNetAccess()
     doc["fingerprintIf"] = packageStep._isFingerprinted()
 
@@ -239,6 +248,12 @@ def calcPackageDiffRecursive(left, right) -> Optional[List[Tuple["Step", "Step",
 
             if (sa._coreStep.digestEnv != sb._coreStep.digestEnv or
                 sa.getDigestScript()   != sb.getDigestScript()):
+                return [(a, b, None)]
+
+            # Audit trail data is only relevant with the exactAudit policy.
+            if ((sa._isExactAudit() or sb._isExactAudit()) and
+                (pa.getMetaEnv() != pb.getMetaEnv() or
+                 sa.getAuditFileNames() != sb.getAuditFileNames())):
                 return [(a, b, None)]
 
             ta, tb = sa.getTools(), sb.getTools()
