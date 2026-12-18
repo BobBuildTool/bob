@@ -6,7 +6,7 @@
 from ..errors import ParseError, BuildError
 from ..stringparser import isTrue, IfExpression
 from ..tty import WarnOnce, stepAction, INFO, TRACE, WARNING
-from ..utils import check_output, joinLines, run, removeUserFromUrl
+from ..utils import check_output, joinLines, run, removeUserFromUrl, isAbsPath, isWindows
 from .scm import Scm, ScmAudit, ScmStatus, ScmTaint
 from .patch import AUDIT_PATCHES_SCHEMA, PATCHES_SCHEMA
 from shlex import quote
@@ -218,7 +218,11 @@ class GitScm(Scm):
 
     def _getGitConfigOptions(self):
         config = [ "-c", "submodule.recurse=0" ]
-        if self.__url.startswith("file:") or self.__url.startswith("/"):
+        # Is the URL a local repository? On Windows, paths with a drive letter
+        # or UNC paths are local too. On other platforms, "x:path" is a
+        # scp-like URL, though.
+        if self.__url.startswith("file:") or self.__url.startswith("/") or \
+           (isWindows() and isAbsPath(self.__url)):
             config += [ "-c", "protocol.file.allow=always" ]
         return config
 
