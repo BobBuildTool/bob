@@ -102,6 +102,7 @@ class StepIR(AbstractIR):
             self.__data['toolKeysWeak'] = sorted(step._coreStep.toolDepWeak)
             self.__data['digestEnv'] = step._coreStep.digestEnv
             self.__data['auditFileNames'] = step.getAuditFileNames()
+            self.__data['isExactAudit'] = step._isExactAudit()
             # For Jenkins backends the files must be converted to a string.
             # Binary data cannot be serialized as JSON.
             self.__data['includedFiles'] = {
@@ -379,6 +380,8 @@ class StepIR(AbstractIR):
         for d in argsDigests:
             h.update(DigestHasher.sliceRecipes(d))
             h.fingerprint(DigestHasher.sliceHost(d))
+        if self.__data['isExactAudit']:
+            h.updateAudit(self.getPackage().getMetaEnv(), self.getAuditFileNames())
         return h.digest()
 
     async def predictLiveBuildId(self):

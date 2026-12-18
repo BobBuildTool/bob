@@ -243,6 +243,7 @@ class RecipeSet:
                 schema.Optional('managedLayers') : bool,
                 schema.Optional('urlScmSeparateDownload') : bool,
                 schema.Optional('failUnstableCheckouts') : bool,
+                schema.Optional('exactAudit') : bool,
             },
             error="Invalid policy specified! Are you using an appropriate version of Bob?"
         ),
@@ -310,6 +311,11 @@ class RecipeSet:
             "0.25.1.dev88",
             InfoOnce("failUnstableCheckouts policy is not set. Unexpected indeterministic checkouts are not flagged as error.",
                 help="See http://bob-build-tool.readthedocs.io/en/latest/manual/policies.html#failunstablecheckouts for more information.")
+        ),
+        "exactAudit" : (
+            "1.4rc1",
+            InfoOnce("exactAudit policy is not set. Changes to metaEnvironment or audit files do not trigger a rebuild.",
+                help="See http://bob-build-tool.readthedocs.io/en/latest/manual/policies.html#exactaudit for more information.")
         ),
     }
 
