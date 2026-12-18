@@ -187,13 +187,17 @@ class ScmOverride:
 
     def __str__(self):
         import yaml
+        class Dumper(yaml.SafeDumper):
+            pass
+        Dumper.add_representer(IfExpression,
+            lambda dumper, cond: dumper.represent_scalar('!expr', str(cond)))
         spec = {}
         if self.__match: spec['match'] = self.__match
         if self.__del: spec['del'] = self.__del
         if self.__set: spec['set'] = self.__set
         if self.__replace: spec['replace'] = self.__replace
         if self.__append: spec['append'] = self.__append
-        return yaml.dump(spec, default_flow_style=False).rstrip()
+        return yaml.dump(spec, Dumper=Dumper, default_flow_style=False).rstrip()
 
 
 class ScmTaint(Enum):
