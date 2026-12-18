@@ -3296,6 +3296,117 @@ class TestAuditFiles(RecipesTmp, TestCase):
         self.assertEqual(encoding, "utf-8")
 
 
+class TestExactAuditPolicy(RecipesTmp, TestCase):
+    """Test behaviour of exactAudit policy"""
+
+    def setUp(self):
+        super().setUp()
+        self.writeRecipe("root", """\
+            root: True
+            depends:
+                - dep
+            checkoutScript: "true"
+            buildScript: "true"
+            packageScript: "true"
+            """)
+        self.writeRecipe("dep", """\
+            metaEnvironment:
+                LICENSE: "${LICENSE:-MIT}"
+            checkoutScript: "true"
+            checkoutAuditFiles:
+                CHECKOUT: "${CHECKOUT_FILE:-checkout}"
+            buildScript: "true"
+            buildAuditFiles:
+                BUILD:
+                    filename: build
+                    encoding: "${BUILD_ENCODING:-utf-8}"
+            packageScript: "true"
+            packageAuditFiles:
+                PACKAGE:
+                    filename: package
+                    if: "${PACKAGE_AUDIT:-1}"
+            """)
+        self.writeRecipe("plain", """\
+            root: True
+            checkoutScript: "true"
+            buildScript: "true"
+            packageScript: "true"
+            """)
+
+    def setPolicy(self, enabled):
+        self.writeConfig({
+            "bobMinimumVersion" : "1.0",
+            "policies" : { "exactAudit" : enabled },
+        })
+
+    def variantIds(self, path, env={}):
+        p = self.generate(env=env).walkPackagePath(path)
+        return (p.getCheckoutStep().getVariantId(),
+                p.getBuildStep().getVariantId(),
+                p.getPackageStep().getVariantId())
+
+    def testOldBehaviour(self):
+        """Audit settings do not influence the Variant-Id"""
+        self.setPolicy(False)
+        ref = self.variantIds("root/dep")
+        refRoot = self.variantIds("root")
+        for env in ({"LICENSE" : "GPL"}, {"CHECKOUT_FILE" : "other"},
+                    {"BUILD_ENCODING" : "latin1"}, {"PACKAGE_AUDIT" : "0"}):
+            self.assertEqual(ref, self.variantIds("root/dep", env), env)
+            self.assertEqual(refRoot, self.variantIds("root", env), env)
+
+    def testUnaffected(self):
+        """Packages without audit settings keep their Variant-Id"""
+        self.setPolicy(False)
+        old = self.variantIds("plain")
+        self.setPolicy(True)
+        self.assertEqual(old, self.variantIds("plain"))
+
+    def testMetaEnv(self):
+        """metaEnvironment is part of the Variant-Id of all steps"""
+        self.setPolicy(True)
+        ref = self.variantIds("root/dep")
+        cur = self.variantIds("root/dep", {"LICENSE" : "GPL"})
+        for r, c in zip(ref, cur):
+            self.assertNotEqual(r, c)
+        self.assertNotEqual(self.variantIds("root")[2],
+                            self.variantIds("root", {"LICENSE" : "GPL"})[2])
+
+    def testAuditFiles(self):
+        """Audit files influence the Variant-Id of their step"""
+        self.setPolicy(True)
+        refSrc, refBuild, refPkg = self.variantIds("root/dep")
+
+        src, build, pkg = self.variantIds("root/dep", {"CHECKOUT_FILE" : "other"})
+        self.assertNotEqual(refSrc, src)
+        self.assertNotEqual(refBuild, build)
+        self.assertNotEqual(refPkg, pkg)
+
+        src, build, pkg = self.variantIds("root/dep", {"BUILD_ENCODING" : "latin1"})
+        self.assertEqual(refSrc, src)
+        self.assertNotEqual(refBuild, build)
+        self.assertNotEqual(refPkg, pkg)
+
+        src, build, pkg = self.variantIds("root/dep", {"PACKAGE_AUDIT" : "0"})
+        self.assertEqual(refSrc, src)
+        self.assertEqual(refBuild, build)
+        self.assertNotEqual(refPkg, pkg)
+
+    def testIntermediate(self):
+        """The intermediate representation calculates the same Variant-Id"""
+        self.setPolicy(True)
+        packages = self.generate()
+
+        async def variantId(steps):
+            return [ await s.getDigestCoro(variantId) for s in steps ]
+
+        for path in ("root", "root/dep"):
+            p = packages.walkPackagePath(path)
+            for step in (p.getCheckoutStep(), p.getBuildStep(), p.getPackageStep()):
+                ir = MockIRStep.fromStep(step, MockIR)
+                self.assertEqual(runInEventLoop(variantId([ir])), [step.getVariantId()])
+
+
 class TestGlobalInherit(RecipesTmp, TestCase):
     """Tests for inheritAppend and inheritPrepend in config.yaml"""
 
