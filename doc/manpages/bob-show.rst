@@ -19,12 +19,14 @@ Synopsis
              [--sandbox | --slim-sandbox | --dev-sandbox | --strict-sandbox | --no-sandbox]
              [--show-empty] [--show-common] [--indent INDENT | --no-indent]
              [--format {yaml,json,flat,diff}]
-             [-f {buildNetAccess,buildTools,buildToolsWeak,buildVars,buildVarsWeak,
-                  checkoutAssert,checkoutDeterministic,checkoutSCM,checkoutTools,
+             [-f {buildAuditFiles,buildNetAccess,buildTools,buildToolsWeak,
+                  buildVars,buildVarsWeak,checkoutAssert,checkoutAuditFiles,
+                  checkoutDeterministic,checkoutSCM,checkoutTools,
                   checkoutToolsWeak,checkoutVars,checkoutVarsWeak,depends,
-                  fingerprintIf,jobServer,meta,metaEnvironment,packageNetAccess,
-                  packageTools,packageToolsWeak,packageVars,packageVarsWeak,
-                  relocatable,root,sandbox,scriptLanguage,shared}]
+                  fingerprintIf,jobServer,meta,metaEnvironment,
+                  packageAuditFiles,packageNetAccess,packageTools,
+                  packageToolsWeak,packageVars,packageVarsWeak,relocatable,
+                  root,sandbox,scriptLanguage,shared}]
             [--recursive]
              packages [packages ...]
 
@@ -59,6 +61,11 @@ The used tools (``checkoutTools``, ``buildTools``, ``packageTools`` and their
 * ``package``: The package that provides the tool
 * ``path``: The path of the tool, relative to the package workspace
 * ``libs``: The library paths of the tool, relative to the package workspace
+
+The audit files (``checkoutAuditFiles``, ``buildAuditFiles`` and
+``packageAuditFiles``) are shown as map of the audit file name to its final
+``filename`` and ``encoding``. Conditional audit files are only shown if
+their condition is true.
 
 By default the information is shown as YAML document. If multiple packages are
 selected then multiple YAML documents are generated too. The output format can
