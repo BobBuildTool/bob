@@ -380,13 +380,12 @@ class TestDownloads(UrlScmTest, TestCase):
     def testDownloadDiskFull(self, signalMock):
         """Full disk directly terminates downloads"""
         tmp = MagicMock()
-        tmp.name = None
         tmp.write.side_effect = OSError(errno.ENOSPC, "Disk full")
-        ntf = MagicMock(return_value=contextlib.nullcontext(enter_result=tmp))
+        openMock = MagicMock(return_value=contextlib.nullcontext(enter_result=tmp))
 
         with (HttpServerMock(self.dir)  as srv,
               TemporaryWorkspace()      as workspace,
-              patch('tempfile.NamedTemporaryFile', ntf)):
+              patch('bob.scm.url.open', openMock, create=True)):
             scm = self.createUrlScm({
                 "url" : "http://127.0.0.1:{}/test.txt".format(srv.port),
                 "retries" : 3
@@ -394,6 +393,13 @@ class TestDownloads(UrlScmTest, TestCase):
 
             with self.assertRaises(InvocationError):
                 self.invokeScm(workspace, scm, executor=concurrent.futures.ThreadPoolExecutor())
+
+            # The download was really attempted and not retried
+            tmp.write.assert_called_once()
+            self.assertEqual(srv.getRequests, 1)
+
+            # No temporary file or directory must be left behind
+            self.assertEqual(os.listdir(workspace), [])
 
     def testDownloadCredentials(self):
         """Download with HTTP basic authentication credentials in the URL"""
@@ -990,8 +996,8 @@ class TestMirrors(UrlScmTest, TestCase):
 
             self.assertExists(secondMirrorPath)
 
-    def testRogueMirrorFails(self):
-        """Broken files on mirrors fail the build"""
+    def testRogueMirrorFallback(self):
+        """Broken files on mirrors are skipped and the next URL is tried"""
         with tempfile.TemporaryDirectory() as mirror:
             mirrorPath = os.path.join(mirror, self.fn)
             with open(mirrorPath, "w") as f:
@@ -1005,8 +1011,8 @@ class TestMirrors(UrlScmTest, TestCase):
                            ])
 
             with TemporaryWorkspace() as workspace:
-                with self.assertRaises(InvocationError):
-                    self.invokeScm(workspace, scm)
+                self.invokeScm(workspace, scm)
+                self.assertContent(os.path.join(workspace, self.fn))
 
     def testNoUploadBroken(self):
         """Broken artifacts are not uploaded"""
