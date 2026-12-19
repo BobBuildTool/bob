@@ -214,6 +214,18 @@ are used:
             if len(f) != 2: parser.error("Malformed format: "+tpl)
             templates[f[0]] = f[1]
 
+    def showFlat(data):
+        ret = []
+        cnt = {}
+        for p in data:
+            i = cnt.get(p['package'], 0)
+            cnt[p['package']] = i + 1
+            ret.append(f"[{p['package']}#{i}]")
+            ret.extend(dumpFlat(p))
+            ret.append("")
+
+        return "\n".join(ret)
+
     def showTemplated(data):
         return "\n".join(templates.get(p['scm'], "{scm} {dir}")
                                   .format_map(Default(args.default, p))
@@ -222,7 +234,7 @@ are used:
     formatHelpers = dict(
         yaml      = lambda data: dumpYaml(data, args.indent),
         json      = lambda data: dumpJson(data, args.indent),
-        flat      = dumpFlat,
+        flat      = showFlat,
         templated = showTemplated,
     )
 
