@@ -144,8 +144,9 @@ locally::
 
     preMirrorPrepend:
         scm: url
-        url: "https?://(.*)"
-        mirror: "~/.cache/bob/mirror/\\1"
+        url: "https?://"
+        mirror: "~/.cache/bob/mirror"
+        contentAddressable: True
         upload: True
     share:
         path: ~/.cache/bob/pkgs

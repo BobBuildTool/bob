@@ -379,6 +379,7 @@ class UrlScm(Scm):
         'mirror' : str,
         schema.Optional('upload') : bool,
         schema.Optional('ignoreUploadErrors') : bool,
+        schema.Optional('contentAddressable') : bool,
     })
 
     EXTENSIONS = [
@@ -490,14 +491,33 @@ class UrlScm(Scm):
 
         return ret
 
+    def __getCASPath(self):
+        for algo, digest in (("sha512", self.__digestSha512),
+                             ("sha256", self.__digestSha256),
+                             ("sha1",   self.__digestSha1)):
+            if digest is not None:
+                return "/".join([algo, digest[0:2], digest[2:4], digest[4:]])
+        raise AssertionError("Not deterministic")
+
+    def __applyMirror(self, mirror):
+        if mirror['scm'] != 'url':
+            return None
+        match = re.match(mirror['url'], self.__url)
+        if match is None:
+            return None
+
+        url = match.expand(mirror['mirror'])
+        if mirror.get('contentAddressable', False):
+            url = url.rstrip("/") + "/" + self.__getCASPath()
+
+        return (url, mirror.get('upload', False),
+                mirror.get('ignoreUploadErrors', False))
+
     def __applyMirrors(self, mirrors):
         if not self.isDeterministic():
             return []
 
-        return [ (re.sub(m['url'], m['mirror'], self.__url), m.get('upload', False),
-                  m.get('ignoreUploadErrors', False))
-                 for m in mirrors
-                 if m['scm'] == 'url' and re.match(m['url'], self.__url) ]
+        return [ m for m in (self.__applyMirror(m) for m in mirrors) if m is not None ]
 
     def __getPreMirrorsUrls(self):
         ret = self.__preMirrorsUrls
@@ -559,8 +579,7 @@ class UrlScm(Scm):
         req = urllib.request.Request(url=url.geturl())
         return urllib.request.urlopen(req)
 
-    def _download(self, url, destination, mode):
-        tmpFileName = None
+    def _download(self, url, tmpFileName, destination, mode):
         try:
             # Set default signal handler so that KeyboardInterrupt is raised.
             # Needed to gracefully handle ctrl+c.
@@ -572,8 +591,7 @@ class UrlScm(Scm):
                 rsp = self.__openFtpDownload(url)
 
             with contextlib.closing(rsp):
-                with tempfile.NamedTemporaryFile(dir=os.path.dirname(destination), delete=False) as f:
-                    tmpFileName = f.name
+                with open(tmpFileName, "wb") as f:
                     read = 0
                     while True:
                         buf = rsp.read(16384)
@@ -587,11 +605,10 @@ class UrlScm(Scm):
                     if expected > read:
                         return False, "Response too short: {} < {} (bytes)".format(read, expected), False
 
-                # Atomically move file to destination. Set mode to 0600 to
-                # retain Bob 0.15 behaviour if no explicit mode was configured.
+                # Set mode to 0600 to retain Bob 0.15 behaviour if no explicit
+                # mode was configured. The file is moved to its final
+                # destination by the caller after verification.
                 os.chmod(tmpFileName, mode or 0o600)
-                replacePath(tmpFileName, destination)
-                tmpFileName = None
 
         except WebdavNotModifiedError:
             # HTTP 304 Not modifed -> local file up-to-date
@@ -605,8 +622,6 @@ class UrlScm(Scm):
         except OSError as e:
             return False, "Failed to download: " + str(e), e.errno == errno.ENOSPC
         finally:
-            if tmpFileName is not None:
-                os.remove(tmpFileName)
             # Restore signals to default so that Ctrl+C kills process. Needed
             # to prevent ugly backtraces when user presses ctrl+c.
             signal.signal(signal.SIGINT, signal.SIG_DFL)
@@ -630,6 +645,9 @@ class UrlScm(Scm):
                         # mirrors bacause our file appears newer.
                         shutil.copy2(url.path, tmpFile)
                         if mode is not None: os.chmod(tmpFile, mode)
+                        err = self.__verifyDigests(invoker, tmpFile, url)
+                        if err is not None:
+                            return False, err
                         replacePath(tmpFile, destination)
                     return True, None
                 else:
@@ -641,23 +659,33 @@ class UrlScm(Scm):
             while True:
                 invoker.trace("<wget>", url.geturl(), ">", destination, "retires:", retries)
                 try:
-                    updated, err, fatal = await invoker.runInExecutor(UrlScm._download, self, url, destination, mode)
-                    if err:
-                        if fatal:
-                            invoker.fail(err)
-                        elif retries == 0:
-                            return False, err
+                    # If the task is cancelled, the worker may still be writing
+                    # the file. On Windows the open file cannot be removed.
+                    # Don't let the cleanup error mask the cancellation.
+                    with tempfile.TemporaryDirectory(dir=os.path.dirname(destination),
+                                                     ignore_cleanup_errors=True) as tmpDir:
+                        tmpFileName = os.path.join(tmpDir, self.__fn)
+                        updated, err, fatal = await invoker.runInExecutor(UrlScm._download, self, url, tmpFileName, destination, mode)
+                        if err:
+                            if fatal:
+                                invoker.fail(err)
+                            elif retries == 0:
+                                return False, err
+                            else:
+                                invoker.warn(err)
+                        elif updated:
+                            err = self.__verifyDigests(invoker, tmpFileName, url)
+                            if err is not None:
+                                return False, err
+                            replacePath(tmpFileName, destination)
+                            return True, None
                         else:
-                            invoker.warn(err)
-                    else:
-                        break
+                            return False, None # not modified
                 except (concurrent.futures.CancelledError,
                         concurrent.futures.process.BrokenProcessPool):
                     invoker.fail("Download interrupted!")
                 retries -= 1
                 await asyncio.sleep(self.RETRY_DELAY)
-
-            return updated, None
         else:
             invoker.fail("Unsupported URL scheme: " + url.scheme)
 
@@ -790,6 +818,22 @@ class UrlScm(Scm):
         # does not match.
         return True
 
+    def __verifyDigests(self, invoker, path, url=None):
+        for name, expected, algo in (("SHA1", self.__digestSha1, hashlib.sha1),
+                                     ("SHA256", self.__digestSha256, hashlib.sha256),
+                                     ("SHA512", self.__digestSha512, hashlib.sha512)):
+            if not expected:
+                continue
+            invoker.trace("<{}sum>".format(name.lower()), path)
+            d = hashFile(path, algo).hex()
+            if d != expected:
+                err = "{} digest did not match! expected: {} got: {}".format(
+                    name, expected, d)
+                if url is not None:
+                    err = "{}: {}".format(removeUserFromUrl(url.geturl()), err)
+                return err
+        return None
+
     async def _invoke(self, invoker, workspaceCreated):
         if not os.path.isdir(invoker.joinPath(self.__dir)):
             os.makedirs(invoker.joinPath(self.__dir), exist_ok=True)
@@ -824,25 +868,12 @@ class UrlScm(Scm):
             else:
                 invoker.fail(err)
         else:
+            # Always verify file hashes of existing files too
+            err = self.__verifyDigests(invoker, destination)
+            if err is not None:
+                invoker.fail(err)
             urls = []
             downloaded = False
-
-        # Always verify file hashes
-        if self.__digestSha1:
-            invoker.trace("<sha1sum>", destination)
-            d = hashFile(destination, hashlib.sha1).hex()
-            if d != self.__digestSha1:
-                invoker.fail("SHA1 digest did not match! expected:", self.__digestSha1, "got:", d)
-        if self.__digestSha256:
-            invoker.trace("<sha256sum>", destination)
-            d = hashFile(destination, hashlib.sha256).hex()
-            if d != self.__digestSha256:
-                invoker.fail("SHA256 digest did not match! expected:", self.__digestSha256, "got:", d)
-        if self.__digestSha512:
-            invoker.trace("<sha512sum>", destination)
-            d = hashFile(destination, hashlib.sha512).hex()
-            if d != self.__digestSha512:
-                invoker.fail("SHA512 digest did not match! expected:", self.__digestSha512, "got:", d)
 
         # Upload to mirrors that requested it. This is only done for stable
         # files, though.

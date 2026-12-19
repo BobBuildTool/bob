@@ -19,6 +19,7 @@ import hashlib
 import io
 import sys
 import tarfile
+import schema
 
 from mocks.http_server import HttpServerMock
 
@@ -379,13 +380,12 @@ class TestDownloads(UrlScmTest, TestCase):
     def testDownloadDiskFull(self, signalMock):
         """Full disk directly terminates downloads"""
         tmp = MagicMock()
-        tmp.name = None
         tmp.write.side_effect = OSError(errno.ENOSPC, "Disk full")
-        ntf = MagicMock(return_value=contextlib.nullcontext(enter_result=tmp))
+        openMock = MagicMock(return_value=contextlib.nullcontext(enter_result=tmp))
 
         with (HttpServerMock(self.dir)  as srv,
               TemporaryWorkspace()      as workspace,
-              patch('tempfile.NamedTemporaryFile', ntf)):
+              patch('bob.scm.url.open', openMock, create=True)):
             scm = self.createUrlScm({
                 "url" : "http://127.0.0.1:{}/test.txt".format(srv.port),
                 "retries" : 3
@@ -393,6 +393,13 @@ class TestDownloads(UrlScmTest, TestCase):
 
             with self.assertRaises(InvocationError):
                 self.invokeScm(workspace, scm, executor=concurrent.futures.ThreadPoolExecutor())
+
+            # The download was really attempted and not retried
+            tmp.write.assert_called_once()
+            self.assertEqual(srv.getRequests, 1)
+
+            # No temporary file or directory must be left behind
+            self.assertEqual(os.listdir(workspace), [])
 
     def testDownloadCredentials(self):
         """Download with HTTP basic authentication credentials in the URL"""
@@ -415,6 +422,30 @@ class TestDownloads(UrlScmTest, TestCase):
                     self.invokeScm(workspace, scm)
 
             self.assertEqual(srv.getRequests, 1, "URL SCM does not retry on disk full errors")
+
+    def testDownloadInterruptedVerification(self):
+        """No unverified file is left if interrupted during verification"""
+        with HttpServerMock(self.dir) as srv:
+            scm = self.createUrlScm({
+                "url" : "http://localhost:{}/test.txt".format(srv.port),
+                "digestSHA1" : self.urlSha1,
+            })
+            with TemporaryWorkspace() as workspace:
+                with patch.object(UrlScm, "_UrlScm__verifyDigests",
+                                  side_effect=KeyboardInterrupt):
+                    with self.assertRaises(KeyboardInterrupt):
+                        self.invokeScm(workspace, scm)
+                self.assertEqual(os.listdir(workspace), [])
+
+    def testCopyInterruptedVerification(self):
+        """No unverified local file is left if interrupted during verification"""
+        scm = self.createUrlScm({ "digestSHA1" : self.urlSha1 })
+        with TemporaryWorkspace() as workspace:
+            with patch.object(UrlScm, "_UrlScm__verifyDigests",
+                              side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    self.invokeScm(workspace, scm)
+            self.assertEqual(os.listdir(workspace), [])
 
 class TestGzipExtraction(UrlScmExecutor, TestCase):
 
@@ -989,8 +1020,8 @@ class TestMirrors(UrlScmTest, TestCase):
 
             self.assertExists(secondMirrorPath)
 
-    def testRogueMirrorFails(self):
-        """Broken files on mirrors fail the build"""
+    def testRogueMirrorFallback(self):
+        """Broken files on mirrors are skipped and the next URL is tried"""
         with tempfile.TemporaryDirectory() as mirror:
             mirrorPath = os.path.join(mirror, self.fn)
             with open(mirrorPath, "w") as f:
@@ -1004,8 +1035,117 @@ class TestMirrors(UrlScmTest, TestCase):
                            ])
 
             with TemporaryWorkspace() as workspace:
+                self.invokeScm(workspace, scm)
+                self.assertContent(os.path.join(workspace, self.fn))
+
+    def testRogueMirrorFails(self):
+        """Broken files on mirrors fail the build if no other URL works"""
+        with tempfile.TemporaryDirectory() as mirror:
+            mirrorPath = os.path.join(mirror, self.fn)
+            with open(mirrorPath, "w") as f:
+                f.write("bad")
+            scm = self.createUrlScm(
+                { "url" : makeFileUrl(os.path.join(INVALID_FILE, self.fn)),
+                  "digestSHA1" : self.urlSha1 },
+                preMirrors=[ { 'scm' : 'url',
+                               'url' : r".*/(.*)",
+                               'mirror' : escapeMirrorFileName(mirror) + r"/\1",
+                             }
+                           ])
+
+            with TemporaryWorkspace() as workspace:
                 with self.assertRaises(InvocationError):
                     self.invokeScm(workspace, scm)
+                # The broken file must not be kept in the workspace
+                self.assertNotExists(os.path.join(workspace, self.fn))
+
+    def testRogueHttpMirrorFallback(self):
+        """Broken files on HTTP mirrors are skipped and the next URL is tried"""
+        with tempfile.TemporaryDirectory() as mirror:
+            with open(os.path.join(mirror, self.fn), "w") as f:
+                f.write("bad")
+            with HttpServerMock(mirror) as srv:
+                scm = self.createUrlScm(
+                    { "digestSHA256" : self.urlSha256 },
+                    preMirrors = [{
+                        "scm" : "url",
+                        "url" : r".*/(.*)",
+                        "mirror" : r"http://127.0.0.1:{}/\1".format(srv.port),
+                    }]
+                )
+                with TemporaryWorkspace() as workspace:
+                    self.invokeScm(workspace, scm)
+                    self.assertContent(os.path.join(workspace, self.fn))
+
+                self.assertEqual(1, srv.getRequests)
+
+    def testBrokenPrimaryFallback(self):
+        """A broken file on the primary URL is skipped for fallback mirrors"""
+        with tempfile.TemporaryDirectory() as tmp:
+            rogueFile = os.path.join(tmp, self.fn)
+            with open(rogueFile, "w") as f:
+                f.write("bad")
+            mirror = os.path.join(tmp, "mirror")
+            os.makedirs(mirror)
+            shutil.copy(self.path, os.path.join(mirror, self.fn))
+
+            scm = self.createUrlScm(
+                { "url" : makeFileUrl(rogueFile),
+                  "digestSHA512" : self.urlSha512 },
+                fallbackMirrors=[ { 'scm' : 'url',
+                                    'url' : r".*/(.*)",
+                                    'mirror' : escapeMirrorFileName(mirror) + r"/\1",
+                                  }
+                                ])
+
+            with TemporaryWorkspace() as workspace:
+                self.invokeScm(workspace, scm)
+                self.assertContent(os.path.join(workspace, self.fn))
+
+    def testBrokenNotKept(self):
+        """A file that does not match the digest is not kept in the workspace"""
+        scm = self.createUrlScm({ "digestSHA1" : "0"*40 })
+        with TemporaryWorkspace() as workspace:
+            with self.assertRaises(InvocationError):
+                self.invokeScm(workspace, scm)
+            self.assertNotExists(os.path.join(workspace, self.fn))
+
+            # A second attempt with the right digest succeeds
+            scm = self.createUrlScm({ "digestSHA1" : self.urlSha1 })
+            self.invokeScm(workspace, scm)
+            self.assertContent(os.path.join(workspace, self.fn))
+
+    def testBrokenNotUploaded(self):
+        """Broken files from a mirror are not uploaded to other mirrors"""
+        with tempfile.TemporaryDirectory() as m:
+            rogueMirror = os.path.join(m, "rogue")
+            os.makedirs(rogueMirror)
+            with open(os.path.join(rogueMirror, self.fn), "w") as f:
+                f.write("bad")
+            uploadMirror = os.path.join(m, "upload")
+            uploadMirrorPath = os.path.join(uploadMirror, self.fn)
+
+            scm = self.createUrlScm(
+                { "url" : makeFileUrl(os.path.join(INVALID_FILE, self.fn)),
+                  "digestSHA1" : self.urlSha1 },
+                preMirrors=[{
+                    'scm' : 'url',
+                    'url' : r".*/(.*)",
+                    'mirror' : escapeMirrorFileName(rogueMirror) + r"/\1",
+                }],
+                fallbackMirrors=[{
+                    'scm' : 'url',
+                    'url' : r".*/(.*)",
+                    'mirror' : escapeMirrorFileName(uploadMirror) + r"/\1",
+                    'upload' : True,
+                }],
+            )
+
+            with TemporaryWorkspace() as workspace:
+                with self.assertRaises(InvocationError):
+                    self.invokeScm(workspace, scm)
+
+            self.assertNotExists(uploadMirrorPath)
 
     def testNoUploadBroken(self):
         """Broken artifacts are not uploaded"""
@@ -1025,6 +1165,177 @@ class TestMirrors(UrlScmTest, TestCase):
                     self.invokeScm(workspace, scm)
 
             self.assertNotExists(mirrorPath)
+
+
+class TestContentAddressableMirrors(UrlScmTest, TestCase):
+
+    def assertExists(self, fn):
+        self.assertTrue(os.path.exists(fn), "file "+fn+" does not exist")
+
+    def assertNotExists(self, fn):
+        self.assertFalse(os.path.exists(fn), "file "+fn+" does exist")
+
+    @staticmethod
+    def casPath(algo, digest):
+        return "/".join([algo, digest[0:2], digest[2:4], digest[4:]])
+
+    @staticmethod
+    def casMirror(mirror, **kwargs):
+        ret = {
+            'scm' : 'url',
+            'url' : r".+",
+            'mirror' : mirror,
+            'contentAddressable' : True,
+        }
+        ret.update(kwargs)
+        return ret
+
+    def getMirrorUrls(self, scm):
+        props = scm.getProperties(False)
+        return props['preMirrors'], props['fallbackMirrors']
+
+    def testDigestSelection(self):
+        """The strongest available digest is used"""
+        mirrors = [ self.casMirror("/mirror") ]
+
+        scm = self.createUrlScm({ "digestSHA1" : self.urlSha1 },
+                                preMirrors=mirrors, fallbackMirrors=mirrors)
+        self.assertEqual(self.getMirrorUrls(scm),
+            ([ "/mirror/" + self.casPath("sha1", self.urlSha1) ],
+             [ "/mirror/" + self.casPath("sha1", self.urlSha1) ]))
+
+        scm = self.createUrlScm({ "digestSHA1" : self.urlSha1,
+                                  "digestSHA256" : self.urlSha256 },
+                                preMirrors=mirrors)
+        self.assertEqual(self.getMirrorUrls(scm),
+            ([ "/mirror/" + self.casPath("sha256", self.urlSha256) ], []))
+
+        scm = self.createUrlScm({ "digestSHA1" : self.urlSha1,
+                                  "digestSHA256" : self.urlSha256,
+                                  "digestSHA512" : self.urlSha512 },
+                                preMirrors=mirrors)
+        self.assertEqual(self.getMirrorUrls(scm),
+            ([ "/mirror/" + self.casPath("sha512", self.urlSha512) ], []))
+
+    def testUrlIndependent(self):
+        """The mirror location does not depend on the URL"""
+        mirrors = [ self.casMirror("https://mirror.test/cas/") ]
+        expected = "https://mirror.test/cas/" + self.casPath("sha256", self.urlSha256)
+
+        scm1 = self.createUrlScm({ "url" : "https://upstream.test/foo-1.0.tar.gz",
+                                   "digestSHA256" : self.urlSha256 },
+                                 preMirrors=mirrors)
+        scm2 = self.createUrlScm({ "url" : "https://proxy.test/x/y/bar.tgz",
+                                   "digestSHA256" : self.urlSha256 },
+                                 preMirrors=mirrors)
+        self.assertEqual(self.getMirrorUrls(scm1), ([expected], []))
+        self.assertEqual(self.getMirrorUrls(scm2), ([expected], []))
+
+    def testUrlFilter(self):
+        """The url regex selects the files that are mirrored"""
+        mirrors = [ self.casMirror("/mirror", url=r"https?://") ]
+
+        scm = self.createUrlScm({ "url" : "https://upstream.test/foo.tgz",
+                                  "digestSHA1" : self.urlSha1 },
+                                preMirrors=mirrors)
+        self.assertEqual(self.getMirrorUrls(scm),
+            ([ "/mirror/" + self.casPath("sha1", self.urlSha1) ], []))
+
+        scm = self.createUrlScm({ "url" : "file:///tmp/foo.tgz",
+                                  "digestSHA1" : self.urlSha1 },
+                                preMirrors=mirrors)
+        self.assertEqual(self.getMirrorUrls(scm), ([], []))
+
+    def testBackReferences(self):
+        """Back references to the url regex are substituted in the mirror"""
+        mirrors = [ self.casMirror(r"/mirror/\1", url=r"https?://([^/]+)/") ]
+        scm = self.createUrlScm({ "url" : "https://upstream.test/foo/bar.tgz",
+                                  "digestSHA1" : self.urlSha1 },
+                                preMirrors=mirrors)
+        self.assertEqual(self.getMirrorUrls(scm),
+            ([ "/mirror/upstream.test/" + self.casPath("sha1", self.urlSha1) ], []))
+
+    def testNoMirrorsIfIndeterministic(self):
+        """Content addressable mirrors require a digest"""
+        scm = self.createUrlScm(preMirrors=[ self.casMirror("/mirror") ])
+        self.assertEqual(self.getMirrorUrls(scm), ([], []))
+
+    def testMixed(self):
+        """Content addressable and regular mirrors can be mixed"""
+        scm = self.createUrlScm(
+            { "url" : "https://upstream.test/foo.tgz",
+              "digestSHA1" : self.urlSha1 },
+            preMirrors=[
+                self.casMirror("/cas"),
+                { 'scm' : 'url', 'url' : r".*/(.*)", 'mirror' : r"/plain/\1" },
+            ])
+        self.assertEqual(self.getMirrorUrls(scm),
+            ([ "/cas/" + self.casPath("sha1", self.urlSha1), "/plain/foo.tgz" ], []))
+
+    def testFileMirrorUploadAndUse(self):
+        """A local content addressable mirror is filled and used"""
+        with tempfile.TemporaryDirectory() as mirror:
+            mirrorPath = os.path.join(mirror, *self.casPath("sha256", self.urlSha256).split("/"))
+            mirrors = [ self.casMirror(escapeMirrorFileName(mirror), upload=True) ]
+
+            # Download from primary URL and fill mirror
+            scm = self.createUrlScm({ "digestSHA256" : self.urlSha256 },
+                                    preMirrors=mirrors)
+            with TemporaryWorkspace() as workspace:
+                self.invokeScm(workspace, scm)
+                self.assertContent(os.path.join(workspace, self.fn))
+            self.assertExists(mirrorPath)
+            self.assertContent(mirrorPath)
+
+            # Primary URL is unavailable and has another name. The file must
+            # still be found in the mirror.
+            scm = self.createUrlScm(
+                { "url" : makeFileUrl(os.path.join(INVALID_FILE, "other.txt")),
+                  "digestSHA256" : self.urlSha256 },
+                preMirrors=mirrors)
+            with TemporaryWorkspace() as workspace:
+                self.invokeScm(workspace, scm)
+                self.assertContent(os.path.join(workspace, "other.txt"))
+
+    def testHttpMirrorUploadAndUse(self):
+        """A HTTP content addressable mirror is filled and used"""
+        with tempfile.TemporaryDirectory() as mirror:
+            mirrorPath = os.path.join(mirror, "cas",
+                                      *self.casPath("sha1", self.urlSha1).split("/"))
+            with HttpServerMock(mirror) as srv:
+                mirrors = [ self.casMirror("http://127.0.0.1:{}/cas".format(srv.port),
+                                           upload=True) ]
+                scm = self.createUrlScm({ "digestSHA1" : self.urlSha1 },
+                                        fallbackMirrors=mirrors)
+                with TemporaryWorkspace() as workspace:
+                    self.invokeScm(workspace, scm)
+                self.assertEqual(1, srv.putRequests)
+                self.assertExists(mirrorPath)
+                self.assertContent(mirrorPath)
+
+                scm = self.createUrlScm(
+                    { "url" : makeFileUrl(os.path.join(INVALID_FILE, self.fn)),
+                      "digestSHA1" : self.urlSha1 },
+                    fallbackMirrors=mirrors)
+                with TemporaryWorkspace() as workspace:
+                    self.invokeScm(workspace, scm)
+                    self.assertContent(os.path.join(workspace, self.fn))
+                self.assertEqual(1, srv.getRequests)
+                self.assertEqual(1, srv.putRequests)
+
+    def testCorruptEntryFallback(self):
+        """A corrupt entry in a content addressable mirror is skipped"""
+        with tempfile.TemporaryDirectory() as mirror:
+            mirrorPath = os.path.join(mirror, *self.casPath("sha256", self.urlSha256).split("/"))
+            os.makedirs(os.path.dirname(mirrorPath))
+            with open(mirrorPath, "w") as f:
+                f.write("bad")
+
+            scm = self.createUrlScm({ "digestSHA256" : self.urlSha256 },
+                                    preMirrors=[ self.casMirror(escapeMirrorFileName(mirror)) ])
+            with TemporaryWorkspace() as workspace:
+                self.invokeScm(workspace, scm)
+                self.assertContent(os.path.join(workspace, self.fn))
 
 
 @skipIf(isWindows(), "requires UNIX platform")
