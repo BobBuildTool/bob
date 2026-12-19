@@ -379,6 +379,7 @@ class UrlScm(Scm):
         'mirror' : str,
         schema.Optional('upload') : bool,
         schema.Optional('ignoreUploadErrors') : bool,
+        schema.Optional('contentAddressable') : bool,
     })
 
     EXTENSIONS = [
@@ -490,14 +491,33 @@ class UrlScm(Scm):
 
         return ret
 
+    def __getCASPath(self):
+        for algo, digest in (("sha512", self.__digestSha512),
+                             ("sha256", self.__digestSha256),
+                             ("sha1",   self.__digestSha1)):
+            if digest is not None:
+                return "/".join([algo, digest[0:2], digest[2:4], digest[4:]])
+        raise AssertionError("Not deterministic")
+
+    def __applyMirror(self, mirror):
+        if mirror['scm'] != 'url':
+            return None
+        match = re.match(mirror['url'], self.__url)
+        if match is None:
+            return None
+
+        url = match.expand(mirror['mirror'])
+        if mirror.get('contentAddressable', False):
+            url = url.rstrip("/") + "/" + self.__getCASPath()
+
+        return (url, mirror.get('upload', False),
+                mirror.get('ignoreUploadErrors', False))
+
     def __applyMirrors(self, mirrors):
         if not self.isDeterministic():
             return []
 
-        return [ (re.sub(m['url'], m['mirror'], self.__url), m.get('upload', False),
-                  m.get('ignoreUploadErrors', False))
-                 for m in mirrors
-                 if m['scm'] == 'url' and re.match(m['url'], self.__url) ]
+        return [ m for m in (self.__applyMirror(m) for m in mirrors) if m is not None ]
 
     def __getPreMirrorsUrls(self):
         ret = self.__preMirrorsUrls
