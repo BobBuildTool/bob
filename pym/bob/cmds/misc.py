@@ -155,6 +155,15 @@ def doQueryMeta(argv, bobRoot):
             for package in packages.queryPackagePath(p):
                 showPackage(package, args.recursive, done)
 
+def filterInternalKeys(data):
+    if isinstance(data, dict):
+        return { k : filterInternalKeys(v) for k, v in data.items()
+                 if v is not None and not k.startswith("__") }
+    elif isinstance(data, list):
+        return [ filterInternalKeys(i) for i in data ]
+    else:
+        return data
+
 def doQuerySCM(argv, bobRoot):
     parser = argparse.ArgumentParser(prog="bob query-scm",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -228,7 +237,7 @@ are used:
         key = (package.getRecipe().getName(), package.getCheckoutStep().getVariantId())
         if key not in done:
             for scm in package.getCheckoutStep().getScmList():
-                p = { k:v for (k,v) in scm.getProperties(False).items() if v is not None }
+                p = filterInternalKeys(scm.getProperties(False))
                 p['package'] = "/".join(package.getStack())
 
                 gathered_data_list.append(p)
