@@ -10,6 +10,7 @@ from ..errors import ParseError, BuildError
 from .helpers import processDefines, addStandardArgs, dumpYaml, dumpJson, dumpFlat, int_larger_than_zero
 import argparse
 import codecs
+import string
 import sys
 import os, os.path
 
@@ -200,19 +201,23 @@ are used:
 
     args = parser.parse_args(argv)
 
+    # update templates
+    if args.format == "templated":
+        for tpl in args.templates:
+            scm, sep, fmt = tpl.partition("=")
+            if not sep: parser.error("Malformed template: "+tpl)
+            try:
+                list(string.Formatter().parse(fmt))
+            except ValueError as e:
+                parser.error(f"Malformed template '{tpl}': {e}")
+            templates[scm] = fmt
+
     defines = processDefines(args.defines)
 
     recipes = RecipeSet()
     recipes.setConfigFiles(args.configFile)
     recipes.parse(defines)
     packages = recipes.generatePackages(lambda s,m: "unused", args.sandbox)
-
-    # update templates
-    if args.format == "templated":
-        for tpl in args.templates:
-            f = tpl.split("=")
-            if len(f) != 2: parser.error("Malformed format: "+tpl)
-            templates[f[0]] = f[1]
 
     def showFlat(data):
         ret = []
@@ -226,10 +231,15 @@ are used:
 
         return "\n".join(ret)
 
+    def formatTemplated(p):
+        tpl = templates.get(p['scm'], "{scm} {dir}")
+        try:
+            return tpl.format_map(Default(args.default, p))
+        except (ValueError, LookupError, AttributeError, TypeError) as e:
+            raise BuildError(f"Cannot format template '{tpl}' for {p['scm']} SCM of package {p['package']}: {e}")
+
     def showTemplated(data):
-        return "\n".join(templates.get(p['scm'], "{scm} {dir}")
-                                  .format_map(Default(args.default, p))
-                         for p in data)
+        return "\n".join(formatTemplated(p) for p in data)
 
     formatHelpers = dict(
         yaml      = lambda data: dumpYaml(data, args.indent),
