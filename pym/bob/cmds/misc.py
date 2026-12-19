@@ -214,19 +214,19 @@ are used:
             if len(f) != 2: parser.error("Malformed format: "+tpl)
             templates[f[0]] = f[1]
 
-    def templated_helper(data):
+    def showTemplated(data):
         return "\n".join(templates.get(p['scm'], "{scm} {dir}")
                                   .format_map(Default(args.default, p))
                          for p in data)
 
-    format_helpers = dict(
+    formatHelpers = dict(
         yaml      = lambda data: dumpYaml(data, args.indent),
         json      = lambda data: dumpJson(data, args.indent),
         flat      = dumpFlat,
-        templated = templated_helper,
+        templated = showTemplated,
     )
 
-    gathered_data_list = []
+    gatheredData = []
 
     def showPackage(package, recurse, done, donePackages):
         if package._getId() in donePackages:
@@ -240,7 +240,7 @@ are used:
                 p = filterInternalKeys(scm.getProperties(False))
                 p['package'] = "/".join(package.getStack())
 
-                gathered_data_list.append(p)
+                gatheredData.append(p)
             done.add(key)
 
         # recurse package tree if requested
@@ -255,8 +255,8 @@ are used:
             for package in packages.queryPackagePath(p):
                 showPackage(package, args.recursive, done, donePackages)
 
-    fn = format_helpers[args.format]
-    print(fn(gathered_data_list))
+    fn = formatHelpers[args.format]
+    print(fn(gatheredData))
 
 
 def doQueryRecipe(argv, bobRoot):
