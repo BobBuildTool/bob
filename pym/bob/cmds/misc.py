@@ -238,34 +238,34 @@ are used:
         templated = showTemplated,
     )
 
+    doneVariants = set()
+    donePackages = set()
     gatheredData = []
 
-    def showPackage(package, recurse, done, donePackages):
+    def showPackage(package):
         if package._getId() in donePackages:
             return
         donePackages.add(package._getId())
 
         # show recipes only once for each checkout variant
         key = (package.getRecipe().getName(), package.getCheckoutStep().getVariantId())
-        if key not in done:
+        if key not in doneVariants:
             for scm in package.getCheckoutStep().getScmList():
                 p = filterInternalKeys(scm.getProperties(False))
                 p['package'] = "/".join(package.getStack())
 
                 gatheredData.append(p)
-            done.add(key)
+            doneVariants.add(key)
 
         # recurse package tree if requested
-        if recurse:
+        if args.recursive:
             for ps in package.getDirectDepSteps():
-                showPackage(ps.getPackage(), recurse, done, donePackages)
+                showPackage(ps.getPackage())
 
     with packages:
-        done = set()
-        donePackages = set()
         for p in args.packages:
             for package in packages.queryPackagePath(p):
-                showPackage(package, args.recursive, done, donePackages)
+                showPackage(package)
 
     fn = formatHelpers[args.format]
     print(fn(gatheredData))
