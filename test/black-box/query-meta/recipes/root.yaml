@@ -1,0 +1,18 @@
+root: True
+
+metaEnvironment:
+    LICENSE: MIT
+
+depends:
+    - name: lib
+      environment:
+          FLAVOUR: a
+    - mid-b
+    # Same meta variables as the first lib variant. Must be shown only once.
+    - mid-x
+    - mid-c
+
+buildScript: |
+    true
+packageScript: |
+    true
