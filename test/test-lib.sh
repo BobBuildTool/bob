@@ -198,6 +198,10 @@ expect_output()
 {
 	local EXP="$1"
 	local RES="$( "${@:2}" )"
+	# Python on native Windows writes CRLF line endings
+	if is_win32 ; then
+		RES="${RES//$'\r'/}"
+	fi
 	if [[ "$RES" != "$EXP" ]] ; then
 		echo "Unexpected output: '$RES'" >&2
 		echo "Expected: '$EXP'" >&2
