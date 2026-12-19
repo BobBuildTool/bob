@@ -206,13 +206,9 @@ are used:
             templates[f[0]] = f[1]
 
     def templated_helper(data):
-        s = ""
-
-        for p in data:
-            fmt = templates.get(p['scm'], "{scm} {dir}")
-            s += fmt.format_map(Default(args.default, p)) + "\n"
-
-        return s
+        return "\n".join(templates.get(p['scm'], "{scm} {dir}")
+                                  .format_map(Default(args.default, p))
+                         for p in data)
 
     format_helpers = dict(
         yaml      = lambda data: dumpYaml(data, args.indent),
