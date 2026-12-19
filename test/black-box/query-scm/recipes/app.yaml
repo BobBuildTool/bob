@@ -1,0 +1,12 @@
+depends:
+    - name: lib
+      environment:
+          FLAVOUR: a
+
+checkoutSCM:
+    scm: svn
+    url: "https://example.com/svn/app/trunk"
+    revision: 42
+
+packageScript: |
+    true

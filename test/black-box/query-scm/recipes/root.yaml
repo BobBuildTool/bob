@@ -1,0 +1,22 @@
+root: True
+
+depends:
+    - app
+    # Same checkout as root/app/lib, only the build differs. Must be shown
+    # only once.
+    - name: lib
+      environment:
+          FLAVOUR: b
+
+checkoutSCM:
+    - scm: git
+      url: "https://example.com/root.git"
+      branch: main
+      dir: src
+      patches: [fix.patch]
+    - scm: url
+      url: "https://example.com/foo-1.0.tar.gz"
+      dir: dl
+
+packageScript: |
+    true
