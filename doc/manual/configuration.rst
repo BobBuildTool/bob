@@ -3369,6 +3369,22 @@ Currently the URL and SVN SCMs are supported for mirrors. For the SVN SCM,
 mirrors are only tried during the initial checkout of a working copy. Uploading
 to a SVN mirror is not supported.
 
+URL SCM mirrors can be made content addressable by setting
+``contentAddressable`` to ``True``. In this case the ``url`` regular expression
+only selects which files are mirrored. Instead of replacing the matched URL,
+the ``mirror`` property is taken as base location and the file is stored by its
+digest below it. The strongest digest of the SCM is used, i.e. SHA512 before
+SHA256 before SHA1. To keep the number of entries per directory manageable, a
+two level deep directory hierarchy is used. For example, a file with the SHA256
+digest ``9f86d081884c7d65...`` is stored at
+``<mirror>/sha256/9f/86/d081884c7d65...``. Back references to groups of the
+``url`` regular expression are still substituted in ``mirror``.
+
+Because the location in a content addressable mirror depends only on the
+content, files are not mirrored again if their URL changes, e.g. because it
+is redirected by :ref:`configuration-config-scmOverrides`. Identical files
+that are referenced under different URLs or file names are stored only once.
+
 .. attention::
    Bob assumes that SVN mirrors hold the same content as the primary URL. This
    implies that changing the mirror URLs won't lead to new checkout executions.
@@ -3392,12 +3408,13 @@ like the following. It mirrors all remote URLs to a local directory::
 
     preMirrorPrepend:
         scm: url
-        url: "https?://(.*)"
-        mirror: "~/.cache/bob/mirror/\\1"
+        url: "https?://"
+        mirror: "~/.cache/bob/mirror"
+        contentAddressable: True
         upload: True
 
-This will put all downloaded files into a caching directory of the current
-user.
+This will put all downloaded files into a content addressable caching
+directory of the current user.
 
 .. _configuration-config-rootFilter:
 
