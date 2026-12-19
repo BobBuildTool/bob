@@ -35,6 +35,7 @@ class MockCorePackage:
         self.tools = tools
         self.sandbox = None
         self.interpreters = {}
+        self.metaEnv = {}
         self.recipe.scriptLanguage = BashLanguage
 
     def getName(self):

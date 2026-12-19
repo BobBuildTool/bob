@@ -34,13 +34,13 @@ class CoreStep(CoreItem):
         self.toolDepWeak = toolDepWeak
         self.deterministic = deterministic and all(
             arg.isDeterministic() for arg in self.getAllDepCoreSteps())
+        self.auditFileNames = auditFileNames
         self.variantId = self.getDigest(lambda coreStep: coreStep.variantId)
         self.providedEnv = {}
         self.providedTools = {}
         self.providedDeps = []
         self.providedSandbox = None
         self.providedInterpreters = {}
-        self.auditFileNames = auditFileNames
 
     def getPreRunCmds(self):
         return []
@@ -147,7 +147,18 @@ class CoreStep(CoreItem):
             arg = calculate(arg)
             h.update(DigestHasher.sliceRecipes(arg))
             h.fingerprint(DigestHasher.sliceHost(arg))
+        if self.isExactAudit():
+            h.updateAudit(self.corePackage.metaEnv, self.auditFileNames)
         return h.digest()
+
+    def isExactAudit(self):
+        """Is the audit trail data part of the Variant-Id?
+
+        See the exactAudit policy. The policy is only queried if there is
+        actually something to add to the Variant-Id.
+        """
+        return self.isValid and bool(self.corePackage.metaEnv or self.auditFileNames) and \
+            self.corePackage.recipe.getRecipeSet().getPolicy('exactAudit')
 
     def getResultId(self):
         h = hashlib.sha1()
@@ -609,6 +620,9 @@ class Step:
 
     def getAuditFileNames(self):
         return self._coreStep.auditFileNames
+
+    def _isExactAudit(self):
+        return self._coreStep.isExactAudit()
 
 class CoreCheckoutStep(CoreStep):
     __slots__ = ( "scmList", "__checkoutUpdateIf", "__checkoutUpdateDeterministic", "__checkoutAsserts" )

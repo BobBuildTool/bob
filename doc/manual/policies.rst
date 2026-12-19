@@ -391,6 +391,36 @@ New behaviour
     still possible to restart the build manually. This will again prune
     downloaded artifacts that relied on the wrongly predicted sources.
 
+.. _policies-exactAudit:
+
+exactAudit
+~~~~~~~~~~
+
+Introduced in: 1.4
+
+The :ref:`audit trail <audit-trail>` of a step records the
+:ref:`configuration-recipes-metaenv` variables of the package and the files
+named in :ref:`configuration-recipes-auditfiles`. Traditionally, these
+settings were not part of the :term:`Variant-Id`. Changing them did not
+trigger a rebuild and existing artifacts kept their old audit trail. Because
+the audit trails of the dependencies are accessible to the step scripts (see
+``BOB_DEP_AUDITS`` and ``BOB_ALL_AUDITS`` in
+:ref:`configuration-recipes-scripts`), a step could thus see stale audit data
+of its dependencies.
+
+Old behaviour
+    The ``metaEnvironment`` and ``{checkout,build,package}AuditFiles``
+    settings do not contribute to the Variant-Id. Changing them does not lead
+    to a rebuild. If two otherwise identical packages use different settings,
+    it is unspecified which setting is recorded in the audit trail.
+
+New behaviour
+    The ``metaEnvironment`` variables of a package and the audit files of a
+    step (their names, file names and encodings) are part of the Variant-Id of
+    each step. Changing them causes affected steps to be rebuilt, so the audit
+    trail always reflects the current recipes. Packages that differ only in
+    these settings are treated as separate variants.
+
 .. _policies-obsolete:
 
 Obsolete policies

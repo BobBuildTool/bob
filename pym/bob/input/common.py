@@ -11,6 +11,7 @@ from itertools import chain
 import hashlib
 import fnmatch
 import os, os.path
+import struct
 
 
 def isPrefixPath(p1, p2):
@@ -92,6 +93,21 @@ class DigestHasher:
     def sliceHost(digest):
         """Extract host fingerprint digest part (if any)."""
         return digest[20:]
+
+    def updateAudit(self, metaEnv, auditFileNames):
+        """Add audit trail data to recipe-internal part of digest.
+
+        Used by the exactAudit policy. Hashes the ``metaEnvironment`` of the
+        package and the ``{checkout,build,package}AuditFiles`` of the step.
+        """
+        self.update(struct.pack("<I", len(metaEnv)))
+        for (key, val) in sorted(metaEnv.items()):
+            self.update(struct.pack("<II", len(key), len(val)))
+            self.update((key+val).encode('utf8'))
+        self.update(struct.pack("<I", len(auditFileNames)))
+        for (key, (fileName, encoding)) in sorted(auditFileNames.items()):
+            self.update(struct.pack("<III", len(key), len(fileName), len(encoding)))
+            self.update((key+fileName+encoding).encode('utf8'))
 
 def fetchFingerprintScripts(recipe):
     return {

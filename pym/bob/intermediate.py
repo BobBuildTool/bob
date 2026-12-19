@@ -102,6 +102,7 @@ class StepIR(AbstractIR):
             self.__data['toolKeysWeak'] = sorted(step._coreStep.toolDepWeak)
             self.__data['digestEnv'] = step._coreStep.digestEnv
             self.__data['auditFileNames'] = step.getAuditFileNames()
+            self.__data['isExactAudit'] = step._isExactAudit()
             # For Jenkins backends the files must be converted to a string.
             # Binary data cannot be serialized as JSON.
             self.__data['includedFiles'] = {
@@ -335,9 +336,9 @@ class StepIR(AbstractIR):
             return True
         return await rehash() != oldHash
 
-    async def getDigestCoro(self, calculate, hasher=DigestHasher,
+    async def getDigestCoro(self, calculate,
                             fingerprint=None, platform=b'', relaxTools=False):
-        h = hasher()
+        h = DigestHasher()
         h.update(platform)
         if fingerprint is not None:
             # Build-Id calculation
@@ -365,7 +366,7 @@ class StepIR(AbstractIR):
             if name in weakTools:
                 h.update(name.encode('utf8'))
             else:
-                h.update(hasher.sliceRecipes(d))
+                h.update(DigestHasher.sliceRecipes(d))
                 h.update(struct.pack("<II", len(tool.getPath()), len(tool.getLibs())))
                 h.update(tool.getPath().encode("utf8"))
                 for l in tool.getLibs():
@@ -377,8 +378,10 @@ class StepIR(AbstractIR):
             h.update((key+val).encode('utf8'))
         h.update(struct.pack("<I", len(args)))
         for d in argsDigests:
-            h.update(hasher.sliceRecipes(d))
-            h.fingerprint(hasher.sliceHost(d))
+            h.update(DigestHasher.sliceRecipes(d))
+            h.fingerprint(DigestHasher.sliceHost(d))
+        if self.__data['isExactAudit']:
+            h.updateAudit(self.getPackage().getMetaEnv(), self.getAuditFileNames())
         return h.digest()
 
     async def predictLiveBuildId(self):

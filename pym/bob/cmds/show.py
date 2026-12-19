@@ -13,13 +13,14 @@ import sys
 import yaml
 
 ALL_FIELDS = (
-    "buildNetAccess", "buildTools", "buildToolsWeak", "buildVars",
-    "buildVarsWeak", "checkoutAssert", "checkoutDeterministic", "checkoutSCM",
-    "checkoutTools", "checkoutToolsWeak", "checkoutVars", "checkoutVarsWeak",
-    "depends", "fingerprintIf", "jobServer", "meta", "metaEnvironment",
-    "packageNetAccess", "packageTools", "packageToolsWeak", "packageVars",
-    "packageVarsWeak", "relocatable", "root", "sandbox", "scriptLanguage",
-    "shared",
+    "buildAuditFiles", "buildNetAccess", "buildTools", "buildToolsWeak",
+    "buildVars", "buildVarsWeak", "checkoutAssert", "checkoutAuditFiles",
+    "checkoutDeterministic", "checkoutSCM", "checkoutTools",
+    "checkoutToolsWeak", "checkoutVars", "checkoutVarsWeak", "depends",
+    "fingerprintIf", "jobServer", "meta", "metaEnvironment",
+    "packageAuditFiles", "packageNetAccess", "packageTools",
+    "packageToolsWeak", "packageVars", "packageVarsWeak", "relocatable",
+    "root", "sandbox", "scriptLanguage", "shared",
 )
 
 def filterEmpty(doc):
