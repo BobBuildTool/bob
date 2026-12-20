@@ -1,0 +1,11 @@
+metaEnvironment:
+    LICENSE: "GPL-${FLAVOUR}"
+    EXTRA:
+        value: "only-b"
+        if: "$(eq,$FLAVOUR,b)"
+
+buildVars: [FLAVOUR, OTHER]
+buildScript: |
+    echo $FLAVOUR $OTHER
+packageScript: |
+    true

@@ -136,25 +136,34 @@ def doQueryMeta(argv, bobRoot):
     recipes.parse(defines)
     packages = recipes.generatePackages(lambda s,m: "unused", args.sandbox)
 
-    def showPackage(package, recurse, done):
-        # Show each package only once. Meta variables are fixed and not variant
-        # dependent.
-        key = package.getName()
-        if key not in done:
-            for (var, val) in package.getMetaEnv().items():
-                print(package.getName() + " " + var + "=" + val)
-            done.add(key)
+    donePackages = set()
+    doneVariants = set()
+
+    def showPackage(package):
+        if package._getId() in donePackages:
+            return
+        donePackages.add(package._getId())
+
+        # Meta variables are subject to substitution and their definition
+        # might be guarded by conditions. Hence they can differ between
+        # variants of the same package. Show each distinct set only once.
+        name = package.getName()
+        metaEnv = package.getMetaEnv()
+        key = (name, tuple(sorted(metaEnv.items())))
+        if key not in doneVariants:
+            for (var, val) in metaEnv.items():
+                print(name + " " + var + "=" + val)
+            doneVariants.add(key)
 
         # recurse package tree if requested
-        if recurse:
+        if args.recursive:
             for ps in package.getDirectDepSteps():
-                showPackage(ps.getPackage(), recurse, done)
+                showPackage(ps.getPackage())
 
     with packages:
-        done = set()
         for p in args.packages:
             for package in packages.queryPackagePath(p):
-                showPackage(package, args.recursive, done)
+                showPackage(package)
 
 def filterInternalKeys(data):
     if isinstance(data, dict):

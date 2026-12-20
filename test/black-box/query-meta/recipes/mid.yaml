@@ -1,0 +1,22 @@
+multiPackage:
+    b:
+        depends:
+            - name: lib
+              environment:
+                  FLAVOUR: b
+    x:
+        depends:
+            - name: lib
+              environment:
+                  FLAVOUR: a
+                  OTHER: x
+    c:
+        depends:
+            - name: lib
+              environment:
+                  FLAVOUR: c
+
+buildScript: |
+    true
+packageScript: |
+    true
