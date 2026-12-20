@@ -1,0 +1,11 @@
+checkoutSCM:
+    scm: git
+    url: "https://example.com/lib.git"
+    tag: v1.0
+    dir: lib
+
+buildVars: [FLAVOUR]
+buildScript: |
+    echo $FLAVOUR
+packageScript: |
+    true

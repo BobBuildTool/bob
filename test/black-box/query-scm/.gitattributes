@@ -1,0 +1,2 @@
+# The patch digest must not depend on the line endings of the checkout
+*.patch	text eol=lf

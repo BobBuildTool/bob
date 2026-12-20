@@ -10,6 +10,7 @@ from ..errors import ParseError, BuildError
 from .helpers import processDefines, addStandardArgs, dumpYaml, dumpJson, dumpFlat, int_larger_than_zero
 import argparse
 import codecs
+import string
 import sys
 import os, os.path
 
@@ -155,6 +156,15 @@ def doQueryMeta(argv, bobRoot):
             for package in packages.queryPackagePath(p):
                 showPackage(package, args.recursive, done)
 
+def filterInternalKeys(data):
+    if isinstance(data, dict):
+        return { k : filterInternalKeys(v) for k, v in data.items()
+                 if v is not None and not k.startswith("__") }
+    elif isinstance(data, list):
+        return [ filterInternalKeys(i) for i in data ]
+    else:
+        return data
+
 def doQuerySCM(argv, bobRoot):
     parser = argparse.ArgumentParser(prog="bob query-scm",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -191,6 +201,17 @@ are used:
 
     args = parser.parse_args(argv)
 
+    # update templates
+    if args.format == "templated":
+        for tpl in args.templates:
+            scm, sep, fmt = tpl.partition("=")
+            if not sep: parser.error("Malformed template: "+tpl)
+            try:
+                list(string.Formatter().parse(fmt))
+            except ValueError as e:
+                parser.error(f"Malformed template '{tpl}': {e}")
+            templates[scm] = fmt
+
     defines = processDefines(args.defines)
 
     recipes = RecipeSet()
@@ -198,60 +219,66 @@ are used:
     recipes.parse(defines)
     packages = recipes.generatePackages(lambda s,m: "unused", args.sandbox)
 
-    # update templates
-    if args.format == "templated":
-        for tpl in args.templates:
-            f = tpl.split("=")
-            if len(f) != 2: parser.error("Malformed format: "+tpl)
-            templates[f[0]] = f[1]
-
-    def templated_helper(data):
-        s = ""
-
+    def showFlat(data):
+        ret = []
+        cnt = {}
         for p in data:
-            fmt = templates.get(p['scm'], "{scm} {dir}")
-            s += fmt.format_map(Default(args.default, p)) + "\n"
+            i = cnt.get(p['package'], 0)
+            cnt[p['package']] = i + 1
+            ret.append(f"[{p['package']}#{i}]")
+            ret.extend(dumpFlat(p))
+            ret.append("")
 
-        return s
+        return "\n".join(ret)
 
-    format_helpers = dict(
+    def formatTemplated(p):
+        tpl = templates.get(p['scm'], "{scm} {dir}")
+        try:
+            return tpl.format_map(Default(args.default, p))
+        except (ValueError, LookupError, AttributeError, TypeError) as e:
+            raise BuildError(f"Cannot format template '{tpl}' for {p['scm']} SCM of package {p['package']}: {e}")
+
+    def showTemplated(data):
+        return "\n".join(formatTemplated(p) for p in data)
+
+    formatHelpers = dict(
         yaml      = lambda data: dumpYaml(data, args.indent),
         json      = lambda data: dumpJson(data, args.indent),
-        flat      = dumpFlat,
-        templated = templated_helper,
+        flat      = showFlat,
+        templated = showTemplated,
     )
 
-    gathered_data_list = []
+    doneVariants = set()
+    donePackages = set()
+    gatheredData = []
 
-    def showPackage(package, recurse, done, donePackages):
+    def showPackage(package):
         if package._getId() in donePackages:
             return
         donePackages.add(package._getId())
 
         # show recipes only once for each checkout variant
         key = (package.getRecipe().getName(), package.getCheckoutStep().getVariantId())
-        if key not in done:
+        if key not in doneVariants:
             for scm in package.getCheckoutStep().getScmList():
-                p = { k:v for (k,v) in scm.getProperties(False).items() if v is not None }
+                p = filterInternalKeys(scm.getProperties(False))
                 p['package'] = "/".join(package.getStack())
 
-                gathered_data_list.append(p)
-            done.add(key)
+                gatheredData.append(p)
+            doneVariants.add(key)
 
         # recurse package tree if requested
-        if recurse:
+        if args.recursive:
             for ps in package.getDirectDepSteps():
-                showPackage(ps.getPackage(), recurse, done, donePackages)
+                showPackage(ps.getPackage())
 
     with packages:
-        done = set()
-        donePackages = set()
         for p in args.packages:
             for package in packages.queryPackagePath(p):
-                showPackage(package, args.recursive, done, donePackages)
+                showPackage(package)
 
-    fn = format_helpers[args.format]
-    print(fn(gathered_data_list))
+    fn = formatHelpers[args.format]
+    print(fn(gatheredData))
 
 
 def doQueryRecipe(argv, bobRoot):
