@@ -102,10 +102,10 @@ def doClean(argv, bobRoot):
         description="""Clean unused directories.
 
 This command removes currently unused directories from previous bob dev/build
-invocations.  By default only 'build' and 'package' steps are evicted. Adding
+invocations. By default only 'build' and 'package' steps are evicted. Adding
 '-s' will clean 'checkout' steps too. Make sure that you have checked in (and
-pushed) all your changes, tough. When in doubt add '--dry-run' to see what
-would get removed without actually deleting that already.
+pushed) all your changes, though. When in doubt add '--dry-run' to see what
+would get removed without actually deleting anything.
 """)
 
     group = parser.add_mutually_exclusive_group()
