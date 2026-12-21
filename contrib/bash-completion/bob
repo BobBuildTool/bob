@@ -31,12 +31,15 @@ __bob_complete_dir()
 
 # Complete the sub-commands of a command and the options of the command itself.
 # The completion of the sub-command is delegated to a function that is named
-# after the command and sub-command, e.g. "__bob_jenkins_add".
+# after the command and sub-command, e.g. "__bob_jenkins_add". Arguments of
+# command options are completed by the "__bob_<command>_optarg" function, if
+# it exists.
 #
 # Arguments:
 # 1: List of sub-commands
 # 2: Name of the command
 # 3: List of options of the command
+# 4: List of options of the command that take an argument (optional)
 __bob_complete_subcommand()
 {
    local c command
@@ -45,13 +48,20 @@ __bob_complete_subcommand()
       c="${COMP_WORDS[parse_pos]}"
       : $((parse_pos++))
       case "$c" in
-         -*) ;;
+         -*)
+            if [[ " ${4-} " == *" $c "* && $parse_pos -lt $COMP_CWORD ]] ; then
+               : $((parse_pos++))
+            fi
+            ;;
          *) command="$c" ; break ;;
       esac
    done
 
    if [[ -n "$command" ]] ; then
       local completion_func="__bob_${2}_${command//-/_}"
+      declare -f $completion_func >/dev/null && $completion_func
+   elif [[ -n "${4-}" && " $4 " == *" $prev "* ]] ; then
+      local completion_func="__bob_${2}_optarg"
       declare -f $completion_func >/dev/null && $completion_func
    else
       case "$cur" in
@@ -361,9 +371,15 @@ __bob_jenkins_set_options()
    esac
 }
 
+__bob_jenkins_optarg()
+{
+   # Only "-c" takes an argument. Let it complete config files.
+   __bob_complete_path
+}
+
 __bob_jenkins()
 {
-   __bob_complete_subcommand "add export ls prune push rm set-url set-options" "jenkins" "-c -h --help"
+   __bob_complete_subcommand "add export ls prune push rm set-url set-options" "jenkins" "-c -h --help" "-c"
 }
 
 __bob_project()
