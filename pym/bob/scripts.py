@@ -140,14 +140,14 @@ availableCommands = {
     "archive"       : ('hl', __archive, "Manage binary artifact archives"),
     "build"         : ('hl', __build, "Build (sub-)packages in release mode"),
     "dev"           : ('hl', __develop, "Build (sub-)packages in development mode"),
-    "clean"         : ('hl', __clean, "Delete unused src/build/dist paths of release builds"),
-    "graph"         : ('hl', __graph, "Make a interactive dependency graph"),
+    "clean"         : ('hl', __clean, "Delete unused workspace, attic and shared directories"),
+    "graph"         : ('hl', __graph, "Generate dependency graph"),
     "help"          : ('hl', __help, "Display help information about command"),
     "init"          : ('hl', __init, "Initialize build tree"),
     "jenkins"       : ('hl', __jenkins, "Configure Jenkins server"),
     "layers"        : ('hl', __layers, "Handle layers"),
     "ls"            : ('hl', __ls, "List package hierarchy"),
-    "project"       : ('hl', __project, "Create project files"),
+    "project"       : ('hl', __project, "Create IDE project files"),
     "show"          : ('hl', __show, "Show properties of a package"),
     "status"        : ('hl', __status, "Show SCM status"),
 
@@ -155,7 +155,7 @@ availableCommands = {
     "query-scm"     : ('ll', __queryscm, "Query SCM information"),
     "query-recipe"  : ('ll', __queryrecipe, "Query package sources"),
     "query-path"    : ('ll', __querypath, "Query path information"),
-    "query-meta"    : ('ll', __querymeta, "Query Package meta information"),
+    "query-meta"    : ('ll', __querymeta, "Query metaEnvironment variables"),
 
     "_invoke"       : (None, __invoke, ""),
     "_jexec"        : (None, __jenkinsExecute, "")
@@ -233,7 +233,7 @@ def bob(bobRoot = None):
                 choices=['never', 'always', 'auto'])
         parser.add_argument("--query", dest='query_mode', metavar="MODE",
                 choices=['nullset', 'nullglob', 'nullfail'],
-                help="Handling of emtpy queries (default: nullglob)")
+                help="Handling of empty queries (default: nullglob)")
         parser.add_argument('command', nargs='?', help="Command to execute")
         parser.add_argument('args', nargs=argparse.REMAINDER, help="Arguments to command")
 
