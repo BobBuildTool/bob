@@ -1,0 +1,277 @@
+Bob 1.4 Release Notes
+=====================
+
+Changes made since Bob 1.3 include the following.
+
+Bob 1.4 requires at least Python 3.10. Support for Python 3.9 has been dropped.
+
+New features
+------------
+
+Recipes
+~~~~~~~
+
+* Checkout SCMs can apply patches.
+
+  All checkout SCMs may declare an ordered ``patches`` list of unified diffs.
+  They are applied after the SCM was checked out and before the
+  ``checkoutScript`` runs. Each entry is a single ``file``, a ``files`` glob or
+  a quilt-style ``series`` file and may have an ``if`` condition. The patches
+  are part of the checkout identity, so changing a patch rebuilds the affected
+  packages. When the SCM has to update the sources, Bob reverses the patches
+  before and applies them again afterwards. The applied patches, including
+  their content, are recorded in the :ref:`audit trail <audit-trail>`. GNU
+  patch 2.7 or later must be installed on the host to use this feature.
+
+  :ref:`configuration-config-scmOverrides` can set patches too, or append
+  patches with the new ``append`` action. Relative paths of such patches are
+  relative to the configuration file that holds the override. This allows to
+  keep local patches next to a user configuration file.
+
+  :ref:`manpage-bob-status` shows patched SCMs with the new ``P`` flag.
+  Cleanly applied patches are not reported as modification. SCMs with patches
+  never use a Jenkins SCM plugin. See :ref:`configuration-recipes-scm` for
+  the details.
+
+  See :issue:`347` and :pull:`717`.
+
+* Added the :ref:`configuration-recipes-localenv` recipe key.
+
+  Like ``privateEnvironment``, these variables are not passed to the
+  dependencies. Unlike ``privateEnvironment``, they are evaluated *before*
+  the dependencies of the recipe. They can thus be used in the conditions,
+  names and environment overrides of dependencies. (:issue:`698`,
+  :pull:`738`)
+
+* The audit trails of dependencies are accessible in step scripts.
+
+  The new ``BOB_DEP_AUDITS`` and ``BOB_ALL_AUDITS`` associative arrays hold
+  the paths to the ``audit.json.gz`` files of the dependencies, indexed by
+  package name. ``BOB_DEP_AUDITS`` lists the declared and injected
+  dependencies. ``BOB_ALL_AUDITS`` lists the ambient dependencies (tools,
+  sandbox and interpreters) too. Inside a sandbox the audit trails are
+  mounted read-only. See :ref:`configuration-recipes-scripts`.
+
+  See :issue:`750` and :pull:`751`.
+
+* The ``import`` SCM gained the ``filter`` and ``pruneEmptyDirs``
+  attributes.
+
+  ``filter`` takes an ordered list of rsync-like include/exclude rules that
+  select which files are imported. This is useful if a directory holds files
+  for several packages, e.g. ``defconfig`` files for different boards. A
+  package is then not rebuilt if an unrelated file changes.
+  ``pruneEmptyDirs`` skips empty directories. See
+  :ref:`configuration-recipes-scm`.
+
+  See :issue:`657` and :pull:`741`.
+
+Policies
+~~~~~~~~
+
+* Added the :ref:`policies-exactAudit` policy.
+
+  With the new behaviour, the ``metaEnvironment`` variables and the
+  ``{checkout,build,package}AuditFiles`` settings are part of the
+  :term:`Variant-Id`. Changing them rebuilds the affected packages, so the
+  audit trail always matches the current recipes. Previously, existing
+  artifacts kept their old audit trail. Because step scripts can now read
+  the audit trails of their dependencies, they could see outdated data.
+
+  See :issue:`756` and :pull:`758`.
+
+User configuration (default.yaml)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* URL SCM :ref:`mirrors <configuration-config-mirrors>` can be content
+  addressable.
+
+  If ``contentAddressable`` is set, files are stored in the mirror by their
+  digest (e.g. ``<mirror>/sha256/9f/86/d081...``) instead of by their URL.
+  Files are therefore not downloaded and stored again if their URL changes,
+  and identical files that are referenced by different URLs are stored only
+  once. The :ref:`recommended configuration <installation-recommended-config>`
+  was updated to use this mode.
+
+  See :issue:`676` and :pull:`759`.
+
+* URL SCM mirrors gained the ``ignoreUploadErrors`` property. If set, a
+  failed upload to the mirror only prints a warning instead of failing the
+  build. (:pull:`724`)
+
+Bob build/dev
+~~~~~~~~~~~~~
+
+* Added the ``--check-deps`` option.
+
+  Steps must only modify their own workspace. Inside a sandbox, this is
+  enforced by mounting all other workspaces read-only. Without a sandbox,
+  ``--check-deps`` hashes all workspaces that are visible to a step before and
+  after the step runs. If any of them changed, the build fails and the
+  modified workspaces are rebuilt on the next invocation. The check is
+  enabled by default for ``bob build`` and disabled for ``bob dev``. Jenkins
+  builds can control it with the ``jobs.check-deps``
+  :ref:`extended option <manpage-bob-jenkins>`, which is enabled by default.
+
+  See :issue:`354` and :pull:`739`.
+
+Bob show
+~~~~~~~~
+
+* ``bob show --format diff`` gained the ``--recursive`` option.
+
+  Finding out why two packages are different variants is hard if the
+  difference comes from a deeply nested dependency. With ``--recursive``,
+  Bob follows the differing dependencies until it finds the first package
+  with a direct difference. Each diff along the way is shown.
+  (:pull:`736`)
+
+* ``bob show`` can display the ``checkoutAuditFiles``, ``buildAuditFiles``
+  and ``packageAuditFiles`` fields. (:pull:`758`)
+
+Bob query-scm
+~~~~~~~~~~~~~
+
+* :ref:`manpage-bob-query-scm` gained the ``--format`` option.
+
+  Next to the existing ``templated`` output, the SCMs can be printed as
+  ``json``, ``yaml`` or ``flat``. These formats include all SCM properties,
+  for example the resolved mirror URLs and the applied patches, and are
+  intended for further processing. The manpage now describes all properties
+  and formats. (:pull:`752`, :pull:`760`)
+
+Plugins
+~~~~~~~
+
+* String functions receive the new ``recipeSet`` keyword argument.
+
+  It is passed in every context. The ``recipe`` keyword argument is not
+  available in some contexts, for example in the ``environment`` section of
+  ``default.yaml``. (:pull:`730`)
+
+* The plugin API documentation was revised. :class:`bob.input.Interpreter`,
+  :class:`bob.scm.Scm`, :class:`bob.stringparser.Env` and
+  :meth:`bob.input.Step.getScmList` were added to the plugin API, and the
+  registration of property state trackers is now described. (:pull:`740`)
+
+Improvements
+------------
+
+* Workspaces are hashed much faster.
+
+  Bob gained a native directory hasher written in Rust. It hashes in multiple
+  threads. On a large source tree, it was about 6 times faster with a cold
+  page cache and about 4 times faster with a warm one. The hasher is built if a
+  Rust toolchain is available when Bob is installed, and pre-built Windows
+  wheels include it. Otherwise Bob falls back to the existing Python
+  implementation. Hashing also does not block the build loop anymore.
+
+  See :issue:`281` and :pull:`723`.
+
+* In parallel builds, packages are uploaded in the background.
+
+  Previously, the upload of a package to the binary archive had to finish
+  before any dependent step could start. Uploads still use a job slot.
+  Pending uploads are completed at the end of the build, even if the build
+  failed. (:issue:`695`, :pull:`737`)
+
+* If a downloaded URL SCM file does not match the expected digest, Bob now
+  tries the next mirror or the original URL. Previously, the build failed and
+  the broken file was left in the workspace. (:pull:`759`).
+
+* If packages have incompatible variants, the error message now explains
+  why.
+
+  Bob follows the differing dependencies down to the first package that
+  differs directly and shows the comparisons that led there. (:pull:`736`)
+
+* ``bob show`` now shows the used tools (``checkoutTools``, ``buildTools``,
+  ``packageTools`` and their ``*Weak`` counterparts) as a map with the
+  ``package``, ``path`` and ``libs`` of each tool. Previously, only the path
+  of the providing package was shown. (:pull:`736`)
+
+* ``bob status`` shows the new ``I`` flag if the meta data of an SCM was
+  modified, e.g. staged changes in git or property changes in svn.
+  (:pull:`717`)
+
+* The :ref:`audit trail <audit-trail>` of git and svn SCMs records the new
+  ``modified`` key. It tells if the user modified the sources. Like ``bob
+  status``, the audit scanner does not consider cleanly applied patches as
+  modification. (:pull:`717`)
+
+* ``bob help`` shows a plain text version of the manpages if ``man`` is not
+  available, e.g. on Windows. Previously, it failed without an error message.
+  (:pull:`725`)
+
+* Recipe parsing is faster because recipes and classes are validated more
+  efficiently.
+
+* If unprivileged containers are not available because Bob is run inside the
+  nono sandbox, the error message now says so. (:pull:`749`)
+
+* Ctrl+C is handled on Windows. Running jobs are cancelled and the build
+  stops with a "User aborted" message instead of a backtrace.
+  (:pull:`743`)
+
+* Retries of the WebDAV/HTTP transfers now wait between attempts and are only
+  made for transient errors. (:pull:`733`)
+
+* Improved bash completion of the ``bob query-scm`` options.
+
+* The manpages and user visible help strings were spell checked and improved to
+  cover all options. (:pull:`763`)
+
+Backwards incompatible changes
+------------------------------
+
+* Python 3.9 is not supported anymore. (:pull:`731`)
+* ``bob build`` enables ``--check-deps`` by default, and so do Jenkins builds.
+  Steps that run without a sandbox and modify the workspaces of their
+  dependencies now fail the build. Use ``--no-check-deps`` (or set
+  ``jobs.check-deps`` to ``false`` for Jenkins) to restore the old behaviour.
+  (:pull:`739`)
+
+  .. attention::
+     A recipe that triggers the ``--check-deps`` check is broken and must be
+     fixed! Bob assumes that workspaces are *not* modified after a step
+     finished.
+* ``bob query-meta`` prints every distinct set of meta variables of a package.
+  Previously, only the first variant was printed. The command also follows
+  the :ref:`policies-substituteMetaEnv` policy now. (:pull:`761`)
+* The ``bob.input`` module was split into a package. Classes that were never
+  part of the documented plugin API (``BuildStep``, ``CheckoutStep``,
+  ``PackageStep``, ``CheckoutAssert`` and ``Scm``) and names that were merely
+  imported from other modules (e.g. ``Env``) are not available from
+  ``bob.input`` anymore. ``RecipeSet.generatePackages()`` was removed from the
+  plugin API documentation. Plugins must use the package set that Bob passes
+  to them. (:pull:`735`, :pull:`740`)
+* :ref:`manpage-bob-status` reports the new ``I`` and ``P`` flags. Scripts
+  that parse its output must handle them. (:pull:`717`)
+
+Bug fixes
+---------
+
+* Uploads to URL SCM mirrors now create missing parent directories. They are
+  not assumed to exist on the server anymore. (:pull:`724`, also in 1.3.1)
+* Tar extraction was hardened. Character and block devices are not extracted
+  anymore. URL SCMs on Windows use the same safe extraction. (:pull:`742`, also
+  in 1.3.1)
+* On Python versions without PEP 706 tar extraction filters (e.g. Debian 12),
+  Bob warns instead of refusing to extract archives. (:issue:`744`,
+  :pull:`745`, also in 1.3.2)
+* Warnings no longer corrupt the parallel build TUI. (:pull:`746`, also in
+  1.3.2)
+* Git checkouts of commits that are not reachable from any fetched branch
+  (e.g. only from a tag) now work. Bob now fetches the missing commit
+  explicitly, not only for shallow clones. (:pull:`755`)
+* Git submodules from local repositories that are given as Windows paths
+  (drive letter or UNC) now work. (:pull:`757`)
+* The slim sandbox does not mount the host's ``/bob`` directory anymore,
+  because it could conflict with the sandbox's own ``/bob/env`` mount.
+  (:pull:`754`)
+* ``bob query-scm`` accepts templates that contain a ``=`` and reports
+  malformed templates as errors instead of crashing. The ``flat`` output was
+  fixed, and internal SCM properties are not shown anymore. (:pull:`760`)
+* ``bob ls-recipes`` no longer lists global aliases.
+* Fixed SQLite databases that were not closed properly. (:pull:`726`)
+* Fixed the bash completion for various commands. (:pull:`762`)
