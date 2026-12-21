@@ -103,10 +103,10 @@ Options
 ``-lc LAYERCONFIG``
     Use additional layer configuration file.
 
-    This configuration file is used to control the layers checkout. It support
+    This configuration file is used to control the layers checkout. It supports
     only a subset of the :ref:`configuration-config` file keys, namely
     ``layersInclude``, ``layersRequire``, ``layersScmOverrides`` and
-    ``layersWhitelist``
+    ``layersWhitelist``.
 
     The ``.yaml`` suffix is appended automatically and the configuration file
     is searched relative to the build directory, unless an absolute path is
