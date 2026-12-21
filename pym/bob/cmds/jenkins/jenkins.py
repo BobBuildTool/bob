@@ -824,17 +824,17 @@ def doJenkinsAdd(recipes, argv):
     parser = argparse.ArgumentParser(prog="bob jenkins add")
     parser.add_argument("-n", "--nodes", default="", help="Label for Jenkins Slave")
     parser.add_argument("-o", default=[], action='append', dest='options',
-                        help="Set extended Jenkins options")
+                        help="Set extended Jenkins options (KEY=VALUE, may be specified multiple times)")
     parser.add_argument("--host-platform", default=getPlatformString(),
             choices=["linux", "msys", "win32"],
-            help="Jenkins host platform type. (default: current platform)")
+            help="Jenkins host platform type (default: current platform)")
     parser.add_argument("-w", "--windows", action='store_const', const='msys',
-                        dest='host_platform', help="Jenkins is running on Windows.")
+                        dest='host_platform', help="Jenkins is running on Windows (same as --host-platform=msys)")
     parser.add_argument("-p", "--prefix", default="", help="Prefix for jobs")
     parser.add_argument("-r", "--root", default=[], action='append',
                         help="Root package (may be specified multiple times)")
     parser.add_argument('-D', default=[], action='append', dest="defines",
-                        help="Override default environment variable")
+                        help="Override default environment variable (may be specified multiple times)")
     parser.add_argument('--keep', action='store_true', default=False,
         help="Keep obsolete jobs by disabling them")
     parser.add_argument('--download', default=False, action='store_true',
@@ -843,7 +843,7 @@ def doJenkinsAdd(recipes, argv):
         help="Upload to binary archive")
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--sandbox', action='store_const', const="yes", default="yes",
-        help="Enable partial sandboxing")
+        help="Enable partial sandboxing (default)")
     group.add_argument('--slim-sandbox', action='store_const', const="slim", dest='sandbox',
         help="Enable slim sandboxing")
     group.add_argument('--dev-sandbox', action='store_const', const="dev", dest='sandbox',
@@ -901,7 +901,7 @@ def doJenkinsAdd(recipes, argv):
 
 def doJenkinsExport(recipes, argv):
     parser = argparse.ArgumentParser(prog="bob jenkins export")
-    parser.add_argument("name", help="Jenkins server to export")
+    parser.add_argument("name", help="Jenkins server alias")
     parser.add_argument("dir", help="Directory where job XMLs should be stored")
     args = parser.parse_args(argv)
 
@@ -940,7 +940,7 @@ def doJenkinsExport(recipes, argv):
 
 def doJenkinsGraph(recipes, argv):
     parser = argparse.ArgumentParser(prog="bob jenkins graph")
-    parser.add_argument("name", help="Jenkins server to generate GraphViz digraph")
+    parser.add_argument("name", help="Jenkins server alias")
     args = parser.parse_args(argv)
 
     if args.name not in BobState().getAllJenkins():
@@ -1162,18 +1162,18 @@ By default all jobs managed by the Jenkins alias will be deleted. If the 'keep'
 option is enabled for this alias you may use the '--obsolete' option to delete
 only currently disabled (obsolete) jobs. Alternatively you may delete all
 intermediate jobs and keep only the root jobs by using '--intermediate'. This
-will disable the root jobs because they cannot run anyawy without failing.
+will disable the root jobs because they cannot run anyway without failing.
 """)
-    parser.add_argument("name", help="Prune jobs from Jenkins server")
+    parser.add_argument("name", help="Jenkins server alias")
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--obsolete', action='store_true', default=False,
         help="Delete only obsolete jobs")
     group.add_argument('--intermediate', action='store_true', default=False,
         help="Delete everything except root jobs")
     parser.add_argument('--no-ssl-verify', dest='ssl_verify', default=True,
-        action='store_false', help="Disable SSL certificate verification.")
+        action='store_false', help="Disable SSL certificate verification")
     parser.add_argument('--user', help="Set username for server authentication")
-    parser.add_argument('--password', help="Set password for server authorization")
+    parser.add_argument('--password', help="Set password for server authentication")
     parser.add_argument('-q', '--quiet', default=0, action='count',
         help="Decrease verbosity (may be specified multiple times)")
     parser.add_argument('-v', '--verbose', default=0, action='count',
@@ -1236,7 +1236,7 @@ will disable the root jobs because they cannot run anyawy without failing.
 
 def doJenkinsRm(recipes, argv):
     parser = argparse.ArgumentParser(prog="bob jenkins rm")
-    parser.add_argument("name", help="Removed Jenkins server")
+    parser.add_argument("name", help="Jenkins server alias to remove")
     parser.add_argument('-f', '--force', default=False, action='store_true',
                         help="Remove even if there are configured jobs")
     args = parser.parse_args(argv)
@@ -1269,15 +1269,15 @@ def applyHooks(hooks, job, info, reverse=False):
 
 def doJenkinsPush(recipes, argv):
     parser = argparse.ArgumentParser(prog="bob jenkins push")
-    parser.add_argument("name", help="Push jobs to Jenkins server")
+    parser.add_argument("name", help="Jenkins server alias")
     parser.add_argument("-f", "--force", action="store_true", default=False,
                         help="Overwrite existing jobs")
     parser.add_argument('--no-ssl-verify', dest='ssl_verify', default=True,
-        action='store_false', help="Disable SSL certificate verification.")
+        action='store_false', help="Disable SSL certificate verification")
     parser.add_argument("--no-trigger", action="store_true", default=False,
                         help="Do not trigger build for updated jobs")
     parser.add_argument('--user', help="Set username for server authentication")
-    parser.add_argument('--password', help="Set password for server authorization")
+    parser.add_argument('--password', help="Set password for server authentication")
     parser.add_argument('-q', '--quiet', default=0, action='count',
         help="Decrease verbosity (may be specified multiple times)")
     parser.add_argument('-v', '--verbose', default=0, action='count',
@@ -1525,20 +1525,20 @@ def doJenkinsSetOptions(recipes, argv):
                         help="Reset all options to their default")
     parser.add_argument("-n", "--nodes", help="Set label for Jenkins Slave")
     parser.add_argument("-o", default=[], action='append', dest='options',
-                        help="Set extended Jenkins options")
+                        help="Set extended Jenkins options (KEY=VALUE, may be specified multiple times)")
     parser.add_argument("--host-platform", choices=["linux", "msys", "win32"],
-            help="Jenkins host platform type.")
+            help="Jenkins host platform type")
     parser.add_argument("-p", "--prefix", help="Set prefix for jobs")
     parser.add_argument("--add-root", default=[], action='append',
-                        help="Add new root package")
+                        help="Add new root package (may be specified multiple times)")
     parser.add_argument("--del-root", default=[], action='append',
-                        help="Remove existing root package")
+                        help="Remove existing root package (may be specified multiple times)")
     parser.add_argument('-D', default=[], action='append', dest="defines",
-                        help="Override default environment variable")
+                        help="Override default environment variable (may be specified multiple times)")
     parser.add_argument('-U', default=[], action='append', dest="undefines",
-                        help="Undefine environment variable override")
+                        help="Undefine environment variable override (may be specified multiple times)")
     parser.add_argument("--credentials", help="Credentials UUID for SCM checkouts")
-    parser.add_argument('--authtoken', help='AuthToken for remote triggering jobs')
+    parser.add_argument('--authtoken', help='Authentication token for triggering jobs remotely')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--shortdescription', action='store_true', default=None,
                         help='Don\'t calculate all paths for description')
@@ -1663,7 +1663,7 @@ def doJenkins(argv, bobRoot):
         ]))
     parser = argparse.ArgumentParser(prog="bob jenkins",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        description="""Configure jenkins. The following subcommands are available:
+        description="""Configure Jenkins server. The following subcommands are available:
 
   bob jenkins {}
 """.format(subHelp))
@@ -1671,7 +1671,7 @@ def doJenkins(argv, bobRoot):
     parser.add_argument('args', nargs=argparse.REMAINDER,
                         help="Arguments for subcommand")
     parser.add_argument('-c', dest="configFile", default=[], action='append', metavar="NAME",
-        help="Use additional config File.")
+        help="Use additional user configuration file (may be specified multiple times)")
 
     args = parser.parse_args(argv)
 
