@@ -236,7 +236,14 @@ __bob_graph()
 
 __bob_help()
 {
-    __bob_complete_words "$__bob_commands"
+   case "$cur" in
+      -*)
+         __bob_complete_words "-h --help -a --all"
+         ;;
+      *)
+         __bob_complete_words "$__bob_commands"
+         ;;
+   esac
 }
 
 __bob_ls()
