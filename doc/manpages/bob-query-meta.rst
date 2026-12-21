@@ -23,8 +23,12 @@ Synopsis
 Description
 -----------
 
-This command lists variables from the metaEnvironment section of the recipe.
-Each variable is printed on a separate line as ``<package> <name>=<value>``.
+This command lists variables from the :ref:`metaEnvironment
+<configuration-recipes-metaenv>` section of the recipe. The ``packages``
+arguments are package paths, which can match more than one package. See
+:ref:`bobpaths(7) <manpage-bobpaths>` for the syntax. Each variable is printed
+on a separate line as ``<package> <name>=<value>``, where ``<package>`` is the
+name of the package (not its path).
 
 Depending on the :ref:`policies-substituteMetaEnv` policy, the variables are
 subject to string substitution. Their definition may also be guarded by a
@@ -34,26 +38,18 @@ Every distinct set of variables of a package is printed only once.
 Options
 -------
 
-``-c CONFIGFILE``
-    Use config File
+``-h, --help``
+    Show the help message and exit.
 
-``-D DEFINES``
-    Override default environment variable
+.. include:: std-opt-cfg.rst
 
-``--dev-sandbox``
-    Enable development sandboxing.
+``-r, --recursive``
+    Also list metaEnvironment variables for all dependencies. The dependencies
+    are visited depth-first. Every package is visited only once.
 
-``--no-sandbox``
-    Disable sandboxing
+.. include:: std-opt-sandbox.rst
 
-``-r``
-    Also list metaEnvironment variables for all dependencies.
+See also
+--------
 
-``--sandbox``
-    Enable partial sandboxing.
-
-``--slim-sandbox``
-    Enable slim sandboxing.
-
-``--strict-sandbox``
-    Enable strict sandboxing.
+:ref:`bobpaths(7) <manpage-bobpaths>`
