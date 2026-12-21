@@ -28,7 +28,7 @@ Handbook <https://www.jenkins.io/doc/book/installing/>`_.
 .. attention::
    The default installation on Windows will put the Jenkins home directory
    inside ``%LocalAppData%\Jenkins\.jenkins``. This path is usually quite long
-   already and you might hit the Windows path length limitiations when building
+   already and you might hit the Windows path length limitations when building
    projects. It is thus strongly recommended to change the ``JENKINS_HOME``
    environment variable in ``jenkins.xml`` (located where you installed Jenkins
    in the first place) to a sensible short path.
@@ -443,7 +443,7 @@ which deletes all jobs tied to the ``local`` alias. If you want to keep the
 end result(s) you may add ``--intermediate`` to keep at least the jobs building
 root packages and delete everything else.
 
-As a project is updated some recipes might gain or loose dependencies. This
+As a project is updated some recipes might gain or lose dependencies. This
 will result in new jobs being created or obsolete jobs being deleted. If the
 project used the ``--keep`` option it will accumulate obsolete jobs that are
 left behind in a disabled state. You can remove those unneeded jobs by calling

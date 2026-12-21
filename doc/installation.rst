@@ -52,7 +52,7 @@ PyPI release versions
 ---------------------
 
 To get the latest released version just use ``pip`` to download the package and
-its depedencies from PyPI::
+its dependencies from PyPI::
 
    $ python3 -m pip install BobBuildTool [--user]
 

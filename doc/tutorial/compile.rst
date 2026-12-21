@@ -286,7 +286,7 @@ QtCreator specific Arguments:
   <workingDir>/projects/package_stack.
 * ``--name``: name of the project. Default is packageName.
 * ``-I``: additional include directories. They will only be added for indexer
-  and will not change the buildresult.
+  and will not change the build result.
 * ``-f``: additional files. Normally only c[pp] and h[pp] files will be added.
   You can add more files using a regex.
 * ``--kit``: kit to use for this project. You may want to use a different
@@ -328,7 +328,7 @@ Eclipse specificArgs:
   these packages.
 * ``--name``: name of the project. Default is packageName.
 * ``-I``: additional include directories. They will only be added for indexer
-  and will not change the buildresult.
+  and will not change the build result.
 
 .. _tut-compile-viz:
 
