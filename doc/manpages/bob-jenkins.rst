@@ -684,8 +684,8 @@ shared.dir
 
     .. attention::
       The string is subject to :ref:`string substitution
-      <configuration-principle-subst>`.  It is possbile to substitute
-      envirionment variables that are set in the Jenkins execution environment.
+      <configuration-principle-subst>`.  It is possible to substitute
+      environment variables that are set in the Jenkins execution environment.
       Make sure that any meta characters are properly escaped. Because
       backslash is such a character, special care must be taken on Windows. It
       is best to always use forward slashes, even on Windows, to evade any
@@ -701,6 +701,6 @@ shared.quota
 
     .. note::
        Only unused packages will be deleted when the quota is reached. If there
-       are no unused shared packages, e.g. because the workspaces of obsolte
+       are no unused shared packages, e.g. because the workspaces of obsolete
        jobs were not deleted, it is still possible that the disk usage is above
        the quota.

@@ -63,7 +63,7 @@ Options
     Set the behaviour of package queries when no package is matched. The path
     is evaluated from left to right and the policy is applied on the first
     occasion when an empty package set remained. See :ref:`bobpaths(7)
-    <manpage-bobpaths>` for an further information about package queries.
+    <manpage-bobpaths>` for further information about package queries.
 
     ``nullset``
         Empty sets of packages are considered a regular result and never
@@ -101,7 +101,7 @@ intended to be parsed by scripts.
 :ref:`manpage-dev`
     Build (sub-)packages in development mode
 :ref:`manpage-graph`
-    Make a interactive dependency graph
+    Generate dependency graph
 bob-help
     Display help information about command. Without arguments, the
     available commands are listed. Add ``-a`` to list the commands that are

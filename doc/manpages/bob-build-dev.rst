@@ -44,7 +44,7 @@ sandboxing:
    distribution.
 2. Controlling the accessible project paths. Only declared dependencies are
    accessible read-only. The build workspace is the only writable path (despite
-   ``/tmp``). All other project paths are not not accessible at all.
+   ``/tmp``). All other project paths are not accessible at all.
 3. Providing stable execution paths. Sometimes the build path is leaking into
    the created binaries. Inside the sandbox environment, the paths can be made
    reproducible.

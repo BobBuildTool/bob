@@ -62,7 +62,7 @@ parameter which holds the current context package. The string function library
 stays constant throughout the whole evaluation.
 
 A path is parsed by first dividing the character string into tokens and then
-parsing the resulting sequence of tokens. Whitespaces are ignored between
+parsing the resulting sequence of tokens. Whitespace is ignored between
 tokens and may be freely injected. Some tokens (e.g. ``*``,  ``[`` or ``]``)
 collide with special characters of the shell. Care should be taken to correctly
 quote or escape these characters when invoking Bob from the command line.

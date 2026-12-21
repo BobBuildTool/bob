@@ -154,7 +154,7 @@ clean
     * Strings and fields can be compared by the following operators (in
       decreasing precedence): ``<``, ``<=``, ``>``, ``>=``, ``==``, ``!=``.
       They are compared character by character by their unicode code point. If
-      the end of a operand is reached before finding a difference the string
+      the end of an operand is reached before finding a difference the string
       lengths are compared instead.
     * String comparisons can be logically combined with ``&&`` (and)
       respectively ``||`` (or). There is also a ``!`` (not) logical operator.
