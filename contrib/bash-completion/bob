@@ -444,7 +444,7 @@ __bob_project()
       c="${COMP_WORDS[parse_pos]}"
       : $((parse_pos++))
       case "$c" in
-         -D | -c | -e | --download | -j)
+         -D | -c | -e | --download | -j | --jobs)
             : $((parse_pos++))
             ;;
          -*) ;;
@@ -457,7 +457,7 @@ __bob_project()
    elif [[ -z "$command" ]] ; then
       case "$cur" in
          -*)
-            __bob_complete_words "-b -c -D --download -E -e -j --list -n --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --resume --sandbox"
+            __bob_complete_words "-b -c -D --download -E -e -h --help -j --jobs --list -n --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --resume --sandbox"
             ;;
          *)
             __bob_complete_words "$($bob --color=never project --list 2>/dev/null)"
