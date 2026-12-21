@@ -199,7 +199,7 @@ def catchErrors(fun, *args, **kwargs):
                   file=sys.stderr)
         ret = 3
     except Exception:
-        print(colorize("""An internal Exception has occured. This should not have happenend.
+        print(colorize("""An internal Exception has occurred. This should not have happened.
 Please open an issue at https://github.com/BobBuildTool/bob with the following backtrace:""", "31;1"), file=sys.stderr)
         print("Bob version", BOB_VERSION, file=sys.stderr)
         import traceback
