@@ -71,6 +71,13 @@ configuration is created by ``bob jenkins add`` which can later be updated by
 to the server use ``bob jenkins push``. As a rule of thumb Bob will create one
 job for each built recipe.
 
+The configuration of all aliases and the state of the jobs on the server are
+stored in the project (respectively build) directory. Each project directory
+thus has its own set of aliases. The recipes and user configuration are parsed
+every time the jobs are calculated, e.g. by ``push``. Any additional user
+configuration files (``-c``) must therefore be given on every invocation,
+before the sub-command. They are not stored in the alias.
+
 For more details and an overview about the required Jenkins configuration,
 please read the :ref:`Jenkins Tutorial <tut-jenkins>`.
 
@@ -78,6 +85,22 @@ please read the :ref:`Jenkins Tutorial <tut-jenkins>`.
 
 Options
 -------
+
+The following options must be given before the sub-command:
+
+``-c NAME``
+    Use additional user configuration file. May be given more than once. The
+    ``.yaml`` suffix is appended automatically. The configuration files are
+    used when the recipes are parsed, e.g. to calculate the jobs or to find
+    the binary archives. See :ref:`bob dev <manpage-dev>` for details.
+
+``-h, --help``
+    Show the help message and exit. Can also be given after a sub-command to
+    show the help of the sub-command.
+
+The following options are given after the sub-command. Not every option is
+supported by every sub-command. See the `Synopsis`_ for the available options
+of each sub-command.
 
 ``--add-root ADD_ROOT``
     Add new root package. See the ``--root`` option below for its detailed
@@ -120,11 +143,19 @@ Options
     used. See the :ref:`"Jenkins job mangling" <extending-plugins-jenkins>`
     section in the manual for more information.
 
-``-D DEFINES``
+``-D VAR[=VALUE]``
     Override default environment variable.
 
+    Sets the variable ``VAR`` to ``VALUE`` for the builds of the alias. If
+    ``=VALUE`` is omitted, the variable is set to the empty string. May be given
+    more than once. The definitions are stored in the alias. In
+    ``set-options``, already existing definitions of the same variables are
+    replaced. Use ``-U`` to remove a definition again.
+
 ``--del-root DEL_ROOT``
-    Remove existing root package.
+    Remove existing root package. The package path must be given exactly as it
+    was added by ``-r`` resp. ``--add-root``. Use ``bob jenkins ls -v`` to
+    see the current root packages.
 
 ``--dev-sandbox``
     Enable development sandboxing.
@@ -202,7 +233,7 @@ Options
 
 ``-n NODES, --nodes NODES``
     Label expression for Jenkins slave. If empty, the jobs can be scheduled on
-    any slave.
+    any slave. This is the default.
 
     In the Jenkins configuration every build node can be assigned one or more
     label. The expression given in ``NODES`` restricts on which build nodes
@@ -271,11 +302,13 @@ Options
     same server you will have to use unique prefixes for each. Otherwise the
     jobs names will collide and configuration will fail.
 
-``--password``
-    Set password for Jenkins authentication.
+``--password PASSWORD``
+    Set password for Jenkins authentication. The password is only used for the
+    current invocation and is not stored.
 
     You can also set the user name and password persistently by encoding it
-    into the Jenkins url directly, e.g. *https:://user:password@host/*.
+    into the Jenkins url directly, e.g. *https://user:password@host/*. If a
+    user name is known but no password, Bob will ask for the password.
 
     .. attention::
        On Linux users can usually see the program arguments of processes from
@@ -285,7 +318,9 @@ Options
        it through stdin.
 
 ``-q, --quiet``
-    Decrease verbosity (may be specified multiple times).
+    Decrease verbosity (may be specified multiple times). By default, the
+    ``push`` and ``prune`` commands show every job that is created, updated,
+    disabled or deleted. With ``-q`` this output is suppressed.
 
 ``-r ROOT, --root ROOT``
     Root package to build (may be specified multiple times).
@@ -346,15 +381,17 @@ Options
     If the upload fails the respective job will fail too, unless the ``nofail``
     option was set on the archive entry in the configuration.
 
-``--user``
-    Set user name for Jenkins authentication.
+``--user USER``
+    Set user name for Jenkins authentication. The user name is only used for
+    the current invocation and is not stored.
 
     You can also set the user name persistently by encoding it into the Jenkins
-    url directly, e.g. *https:://user@host/*.
+    url directly, e.g. *https://user@host/*.
 
 ``-v, --verbose``
     Show additional information. Can be given multiple times to further
-    increase the output verbosity.
+    increase the output verbosity. See the ``ls`` sub-command for its effect
+    there.
 
 ``-w, --windows``
     Jenkins is running on Windows with an MSYS2 environment. This option has
@@ -379,16 +416,18 @@ add
 export
     Write the Jenkins configuration of an alias to a directory.
 
-    For each job, the generated config.xml file will be created in the output
-    directory. This is mainly a debugging aid and can be used to inspect the
-    generated configuration. It is *not* intended to upload these configuration
-    files to a Jenkins server. Use ``push`` for that.
+    For each job, the generated job configuration is written as ``<job>.xml``
+    file into the output directory. The directory must already exist. This is
+    mainly a debugging aid and can be used to inspect the generated
+    configuration. It is *not* intended to upload these configuration files to
+    a Jenkins server. Use ``push`` for that.
 
 graph
     Generate a Graphviz dot graph.
 
-    Feed the generated graph through the ``dot`` tool to get a visualization
-    about the jobs and their dependencies.
+    The graph is printed on stdout. Feed it through the ``dot`` tool to get a
+    visualization about the jobs and their dependencies, e.g.
+    ``bob jenkins graph myci | dot -Tsvg -o jobs.svg``.
 
 ls
     List all configured Jenkins aliases and their configuration.
@@ -436,15 +475,19 @@ rm
 set-options
     Change configuration of an alias.
 
-    Can update all options of an alias except the server URL. The new
-    configuration can then be synchronized to the Jenkins server by a
-    subsequent ``push`` command. To revert the whole configuration to its
-    default state use ``--reset``. This is done as the first step so that you
-    can combine ``--reset`` with all other options to fully control all
-    options.
+    Can update all options of an alias except the server URL. Options that are
+    not given are left unchanged. The new configuration can then be
+    synchronized to the Jenkins server by a subsequent ``push`` command. To
+    revert the whole configuration to its default state use ``--reset``. This
+    is done as the first step so that you can combine ``--reset`` with all
+    other options to fully control all options.
 
 set-url
     Update server URL of an alias.
+
+    The jobs are not moved to the new server. Use this command if the URL of
+    the server has changed, e.g. because of a new host name or changed
+    credentials in the URL.
 
 .. _bob-jenkins-extended-options:
 
