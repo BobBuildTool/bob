@@ -308,6 +308,18 @@ __bob_jenkins_export()
    esac
 }
 
+__bob_jenkins_graph()
+{
+   case "$cur" in
+      -*)
+         __bob_complete_words "-h --help"
+         ;;
+      *)
+         __bob_complete_words "$($bob --color=never jenkins ls 2>/dev/null)"
+         ;;
+   esac
+}
+
 __bob_jenkins_ls()
 {
    __bob_complete_words "-h --help -v --verbose"
@@ -410,7 +422,7 @@ __bob_jenkins_optarg()
 
 __bob_jenkins()
 {
-   __bob_complete_subcommand "add export ls prune push rm set-url set-options" "jenkins" "-c -h --help" "-c"
+   __bob_complete_subcommand "add export graph ls prune push rm set-url set-options" "jenkins" "-c -h --help" "-c"
 }
 
 __bob_project()
