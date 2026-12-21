@@ -2976,6 +2976,8 @@ found::
 
 Required include files have a lower precedence that optional include files.
 
+.. _configuration-config-alias:
+
 alias
 ~~~~~
 
