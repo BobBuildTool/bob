@@ -503,8 +503,17 @@ __bob_show()
 
 __bob_ls_recipes()
 {
-    __bob_complete_path "-c -D --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox
-        --all --used --orphaned --sources"
+    # Does not take any package argument. Only config files need special
+    # handling.
+    if [[ $prev = "-c" || $cur = -c?* ]] ; then
+        __bob_complete_path
+    elif [[ $prev = "-D" ]] ; then
+        COMPREPLY=( )
+    else
+        __bob_complete_words "-h --help -c -D --sandbox --no-sandbox
+            --slim-sandbox --dev-sandbox --strict-sandbox --all --used
+            --orphaned --sources"
+    fi
 }
 
 __bob_subcommands()
