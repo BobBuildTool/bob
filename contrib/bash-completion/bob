@@ -477,7 +477,20 @@ __bob_project()
    if [[ "$prev" = "--download" ]] ; then
          __bob_complete_words "yes no deps"
    elif [[ -z "$command" ]] ; then
+      case "$prev" in
+         -c)
+            __bob_complete_path
+            return
+            ;;
+         -D | -e | -j | --jobs)
+            COMPREPLY=( )
+            return
+            ;;
+      esac
       case "$cur" in
+         -c?*)
+            __bob_complete_path
+            ;;
          -*)
             __bob_complete_words "-b -c -D --download -E -e -h --help -j --jobs --list -n --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --resume --sandbox"
             ;;
