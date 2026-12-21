@@ -97,7 +97,7 @@ intended to be parsed by scripts.
 :ref:`manpage-build`
     Build (sub-)packages in release mode
 :ref:`manpage-clean`
-    Delete unused src/build/dist paths
+    Delete unused workspace, attic and shared directories
 :ref:`manpage-dev`
     Build (sub-)packages in development mode
 :ref:`manpage-graph`
