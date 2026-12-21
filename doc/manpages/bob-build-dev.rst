@@ -1,3 +1,23 @@
+Building packages
+-----------------
+
+The ``PACKAGE`` arguments are package paths, which can match more than one
+package. See :ref:`bobpaths(7) <manpage-bobpaths>` for the syntax. All matching
+packages are built, including their dependencies, unless ``-n`` is given.
+
+Each package is built by up to three steps. The checkout step fetches the
+sources, the build step compiles them and the package step assembles the final
+result. Bob tracks the inputs of every step and skips it if nothing has changed
+since its last execution. If a binary archive is configured (see
+:ref:`configuration-config-archive`), the result of a package may be downloaded
+instead of being built. The ``--download`` option controls which packages are
+downloaded.
+
+At the end of a successful build, the workspace paths of the built packages are
+printed. Scripts should use :ref:`bob query-path <manpage-bob-query-path>` to
+query them. With ``--destination``, the results are additionally copied to the
+given directory.
+
 Build tree location
 -------------------
 
@@ -72,6 +92,18 @@ all workspace paths are retained. Likewise, the ``--dev-sandbox`` option will
 also provide full isolation but an available sandbox image is used. The
 ``--strict-sandbox`` option further uses stable paths consistently.
 
+Configuring defaults
+--------------------
+
+The defaults of most options can be changed in the
+:ref:`configuration-config-commands` section of the user configuration, e.g. in
+``default.yaml``. Options that are given on the command line take precedence.
+Options that can be given more than once (e.g. ``--always-checkout``) are
+appended to the configured list instead. Use ``bob -i`` to ignore the
+configured defaults.
+
+Additionally, the :ref:`configuration-config-hooks` ``preBuildHook`` and
+``postBuildHook`` can be configured. They are run before and after the build.
 
 Options
 -------
@@ -94,7 +126,14 @@ Options
 
 ``--attic``
     Move checkout workspace to attic if inline SCM switching is not possible.
-    (Default)
+    This is the default.
+
+    If an SCM was changed in a recipe, Bob tries to update the existing source
+    workspace in place, e.g. by switching the branch of a git repository. If
+    this is not possible, the old SCM directory is moved into the ``attic``
+    directory next to the source workspace and a fresh checkout is done. Use
+    ``bob status --attic`` to inspect and ``bob clean --attic`` to remove
+    these directories. See ``--no-attic`` for the inverse option.
 
 ``--audit``
     Generate an audit trail when building.
@@ -162,41 +201,57 @@ Options
     Otherwise the host paths are made read-only.
 
 ``--download MODE``
-    Download from binary archive (yes, no, deps, forced, forced-deps, packages)
+    Download from binary archive (yes, no, deps, forced, forced-deps,
+    forced-fallback, packages=<regex>)
+
+    The binary archive(s) must be configured in the
+    :ref:`configuration-config-archive` section of the user configuration.
+    Otherwise nothing is downloaded. The following modes are available:
 
     no
-      build given module and it's dependencies from sources
+      Build the given packages and their dependencies from sources.
     yes
-      download given module, if download fails - build it from sources
-      (default for release mode)
+      Download the given packages and their dependencies. If a download
+      fails, the package is built from sources. This is the default for
+      release mode.
     forced
-      like 'yes' above, but fail if any download fails
+      Like ``yes`` above, but fail if any download fails.
     deps
-      download dependencies of given module and build the module
-      afterwards. If downloading of any dependency fails - build it
-      from sources (default for develop mode)
+      Download the dependencies of the given packages but always build the
+      given packages themselves. If the download of a dependency fails, it is
+      built from sources. This is the default for develop mode.
     forced-deps
-      like 'deps' above, but fail if any download fails
+      Like ``deps`` above, but fail if the download of any dependency fails.
     forced-fallback
-      combination of forced and forced-deps modes: if forced fails fall back to
-      forced-deps
-    packages=<packages regex>
-      download modules that match a given regular expression, build all other.
+      Combination of ``forced`` and ``forced-deps``: try to download the given
+      packages. If this fails, build them but the download of their
+      dependencies must succeed.
+    packages=<regex>
+      Download only packages whose name matches the given regular expression.
+      The regular expression may match anywhere in the package name. All other
+      packages are built from sources. If a download fails, the package is
+      built from sources too.
 
 ``--download-layer MODE``
-    Download from binary archive for layer (yes, no, forced)
+    Download from binary archive for layer (yes=<regex>, no=<regex>,
+    forced=<regex>)
 
-    Acts like ``--download`` but only for the modules of the layer that match a
-    given regular expression (``--download`` option will be overwritten for
-    matching modules).
-    Can be used multiple times (if regex is used also multiple times the last mode wins).
+    Acts like ``--download`` but only for packages whose recipe is from a layer
+    that matches the given regular expression. The ``--download`` mode is
+    overridden for these packages. The regular expression must match at the
+    beginning of the layer name. Nested layers are named by their path, e.g.
+    ``outer/inner``. Packages of the project root recipes are not affected.
 
-    no=<layer regex>
-      build modules of a layer that match a given regular expression from sources
-    yes=<layer regex>
-      download modules of a layer that match a given regular expression, if download fails - build it from sources
-    forced=<layer regex>
-      like 'yes' above, but fail if any download fails
+    The option can be given multiple times. If more than one regular expression
+    matches a layer, the last given option wins.
+
+    no=<regex>
+      Build the packages of matching layers from sources.
+    yes=<regex>
+      Download the packages of matching layers. If a download fails, the
+      package is built from sources.
+    forced=<regex>
+      Like ``yes`` above, but fail if any download fails.
 
 ``-h, --help``
     Show this help message and exit.
@@ -213,7 +268,14 @@ Options
     that Bob knows where to put the package. This is the default.
 
 ``--link-deps``
-    Create symlinks to dependencies next to workspace.
+    Create symlinks to dependencies next to workspace. This is the default.
+
+    Before a step is executed, Bob creates a ``deps`` directory next to the
+    workspace of the step. It holds symlinks to the sandbox (``sandbox``), the
+    used tools (``tools/<name>``) and the arguments of the step
+    (``args/<NN>-<name>``). The symlinks point to the directories that hold the
+    respective workspaces. This makes it easy to inspect the inputs of a step.
+    The option has no effect on Windows.
 
 ``--no-check-deps``
     Do not verify that steps leave the workspaces of their dependencies
@@ -224,7 +286,10 @@ Options
     Do not install shared packages if a shared location is configured.
 
 ``--no-sandbox``
-    Disable sandboxing
+    Disable sandboxing.
+
+    All steps are executed directly on the build host. Sandbox images are not
+    used and no isolation is provided. This is the default for develop mode.
 
 ``--no-shared``
     Do not use shared packages even if they are available.
@@ -242,7 +307,8 @@ Options
 
     Build packages in an ephemeral container if a sandbox image is available
     for the package. Inside the sandbox, stable execution paths are used. In
-    absence of a sandbox image, no isolation is performed.
+    absence of a sandbox image, no isolation is performed. This is the default
+    for release mode.
 
 ``--shared``
     Use shared packages if they are available. This is the default.
@@ -264,7 +330,12 @@ Options
     a reproducible, stable path.
 
 ``--upload``
-    Upload to binary archive
+    Upload to binary archive.
+
+    All packages that were built (but not downloaded) are uploaded to the
+    binary archives that have the ``upload`` flag set in the
+    :ref:`configuration-config-archive` configuration. Packages that were built
+    without audit trail (``--no-audit``) cannot be uploaded.
 
 ``-A, --no-audit``
     Do not generate an audit trail.
@@ -288,7 +359,8 @@ Options
 
     Sets the variable ``VAR`` to ``VALUE``. This overrides the value possibly
     set by ``default.yaml``, config files passed by ``-c`` or any file that was
-    included by either of these files.
+    included by either of these files. If ``=VALUE`` is omitted, the variable
+    is set to the empty string. May be given more than once.
 
 ``-E``
     Preserve whole environment.
@@ -299,10 +371,12 @@ Options
     packages whose recipes are not robust.
 
 ``-M VAR=VALUE``
-   Assign the meta variable ``VAR`` to the given value in the audit trail.
-   The variable can later be matched by :ref:`bob archive <manpage-archive>` as
-   ``meta.VAR`` to select artifacts built by this project. Variables that are
-   defined by Bob itself (e.g. ``meta.bob``) cannot be redifined!
+    Assign the meta variable ``VAR`` to the given value in the audit trail.
+    The variable can later be matched by :ref:`bob archive <manpage-archive>` as
+    ``meta.VAR`` to select artifacts built by this project. Variables that are
+    defined by Bob itself (e.g. ``meta.bob``) cannot be redefined! The name of
+    the variable may only contain letters, digits, ``.``, ``_`` and ``-``. May
+    be given more than once.
 
 ``-b, --build-only``
     Don't checkout, just build and package. Checkout scripts whose
@@ -332,15 +406,17 @@ Options
 ``-e NAME``
     Preserve environment variable.
 
-    Unless ``-E`` this allows the fine grained addition of single environment
-    variables to the whitelist.
+    Unlike ``-E``, this allows the fine grained addition of single environment
+    variables to the :ref:`configuration-config-whitelist`. May be given more
+    than once.
 
 ``-f, --force``
     Force execution of all build steps.
 
     Usually Bob decides if a build step or any of its input has changed and
     will skip the execution of it if this is not the case. With this option Bob
-    not use that optimization and will execute all build steps.
+    does not use that optimization and will execute all build steps. Packages
+    that were previously downloaded from a binary archive are downloaded again.
 
 ``-j, --jobs [JOBS]``
     Specifies the number of jobs to run simultaneously.
@@ -352,10 +428,16 @@ Options
     given (see below).
 
     If the -j option is given without an argument, Bob will run as many jobs as
-    there are processors on the machine.
+    there are processors on the machine. By default, only one job is run at a
+    time.
+
+    If Bob is invoked by ``make`` with an active job server (i.e. through the
+    ``MAKEFLAGS`` environment variable), Bob will use the job server of
+    ``make`` to limit the number of concurrent jobs. An explicit ``-j`` option
+    overrides the job server of ``make``.
 
 ``-k, --keep-going``
-    Continue  as much as possible after an error.
+    Continue as much as possible after an error.
 
     While the package that failed to build and all the packages that depend on
     it cannot be built either, the other dependencies are still processed.
@@ -389,12 +471,16 @@ Options
 ``--no-link-deps``
     Do not create symlinks to dependencies next to workspace.
 
+``--normal``
+    Checkout, build and package. This is the default and the inverse of
+    ``--build-only`` and ``--checkout-only``.
+
 ``--no-logfiles``
-    Don't write a logfile. Without this bob is creating a logfile in the
-    current workspace. Because of the pipe-usage many tools like gcc,
-    ls, git detect they are not running on a tty and disable output
-    coloring. Disable the logfile generation to get the colored output
-    back.
+    Don't write a logfile. Without this option Bob writes the output of each
+    step to a ``log.txt`` file next to the workspace of the step. Because of
+    the pipe-usage many tools like gcc, ls, git detect they are not running on
+    a tty and disable output coloring. Disable the logfile generation to get
+    the colored output back.
 
 ``-p, --with-provided``
     Build provided dependencies too. In combination with ``--destination`` this
@@ -403,8 +489,17 @@ Options
 ``-q, --quiet``
     Decrease verbosity (may be specified multiple times)
 
+    By default, Bob shows the executed steps and the error output of the
+    scripts. With ``-q``, the error output of the scripts is suppressed and
+    only important messages are shown. Given twice, Bob is even more quiet.
+
 ``-v, --verbose``
     Increase verbosity (may be specified multiple times)
+
+    With ``-v``, Bob also shows the regular output of the executed scripts and
+    additional details. With ``-vv``, the scripts are additionally traced
+    while they are executed (i.e. ``set -x`` for bash). Further ``-v`` options
+    show even more details.
 
 ``--without-provided``
     Build just the named packages without their provided dependencies. This is
