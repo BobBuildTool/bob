@@ -40,10 +40,12 @@ are built into Bob:
 Plugins may provide further generators (see :ref:`extending-generators`). Use
 ``--list`` to show all available generators.
 
-The ``package`` argument is the package path of the package for which the
-project is generated. See :ref:`bobpaths(7) <manpage-bobpaths>` for the
-syntax. The path must select exactly one package. All arguments after the
-package are passed to the generator. See the following sections for the
+The ``package`` argument is the path of the package for which the project is
+generated. It must be a plain path of package names separated by ``/``, e.g.
+``foo/bar``. Wildcards, predicates and the other features of the query language
+are not supported, but aliases are substituted. See :ref:`bobpaths(7)
+<manpage-bobpaths>` for details. All arguments after the package are passed to
+the generator. See the following sections for the
 options of the built-in generators.
 
 Before the project files are generated, the package is built by :ref:`bob dev
