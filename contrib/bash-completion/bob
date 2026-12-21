@@ -29,6 +29,42 @@ __bob_complete_dir()
                  compgen -d -P "$2" -S / -- "$1" ) )
 }
 
+# Complete the sub-commands of a command and the options of the command itself.
+# The completion of the sub-command is delegated to a function that is named
+# after the command and sub-command, e.g. "__bob_jenkins_add".
+#
+# Arguments:
+# 1: List of sub-commands
+# 2: Name of the command
+# 3: List of options of the command
+__bob_complete_subcommand()
+{
+   local c command
+
+   while [[ $parse_pos -lt $COMP_CWORD ]] ; do
+      c="${COMP_WORDS[parse_pos]}"
+      : $((parse_pos++))
+      case "$c" in
+         -*) ;;
+         *) command="$c" ; break ;;
+      esac
+   done
+
+   if [[ -n "$command" ]] ; then
+      local completion_func="__bob_${2}_${command//-/_}"
+      declare -f $completion_func >/dev/null && $completion_func
+   else
+      case "$cur" in
+         -*)
+            __bob_complete_words "$3"
+            ;;
+         *)
+            __bob_complete_words "$1"
+            ;;
+      esac
+   fi
+}
+
 __bob_commands="build dev clean graph help init jenkins ls project status \
                 query-scm query-recipe query-path query-meta show layers \
                 ls-recipes"
@@ -327,7 +363,7 @@ __bob_jenkins_set_options()
 
 __bob_jenkins()
 {
-   __bob_subcommands "add export ls prune push rm set-url set-options" "jenkins"
+   __bob_complete_subcommand "add export ls prune push rm set-url set-options" "jenkins" "-c -h --help"
 }
 
 __bob_project()
@@ -425,7 +461,7 @@ __bob_layers_ls()
 
 __bob_layers()
 {
-  __bob_subcommands "status update ls" "layers"
+  __bob_complete_subcommand "status update ls" "layers" "-h --help"
 }
 
 __bob_show()
@@ -507,7 +543,7 @@ __bob_subcommands()
             ;;
       esac
    else
-      local completion_func="__bob_${2-}${2+_}${command//-/_}"
+      local completion_func="__bob_${command//-/_}"
       declare -f $completion_func >/dev/null && $completion_func
    fi
 }
