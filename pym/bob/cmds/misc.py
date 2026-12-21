@@ -82,7 +82,7 @@ def doLS(argv, bobRoot):
                         help="Show packages in recipe order (unsorted)")
     group = parser.add_mutually_exclusive_group()
     group.add_argument('-p', '--prefixed', default=False, action='store_true',
-                       help="Prints the full path prefix for each package")
+                       help="Print the full path prefix for each package")
     group.add_argument('-d', '--direct', default=False, action='store_true',
                        help="List packages themselves, not their contents")
     addStandardArgs(parser)
@@ -122,7 +122,7 @@ class Default(dict):
 def doQueryMeta(argv, bobRoot):
     parser = argparse.ArgumentParser(prog="bob query-meta",
             formatter_class=argparse.RawDescriptionHelpFormatter,
-            description="""Query meta information of packages.""")
+            description="""Query metaEnvironment variables of packages.""")
     parser.add_argument('packages', nargs='+', help="(Sub-)packages to query")
     parser.add_argument('-r', '--recursive', default=False, action='store_true',
                         help="Recursively display dependencies")
@@ -180,7 +180,7 @@ def doQuerySCM(argv, bobRoot):
         description="""Query SCM configuration of packages.
 
 By default this command will print one line for each SCM in the given package.
-The output template may be overridded by '-f'. By default the following templates
+The output template may be overridden by '-f'. By default the following templates
 are used:
 
  * git="git {package} {dir} {url} {branch}"
@@ -196,7 +196,7 @@ are used:
     parser.add_argument('--format', choices=['yaml', 'json', 'flat', 'templated'], default="templated",
                         help='Select output format (default: templated)')
     parser.add_argument('--indent', type=int_larger_than_zero, metavar="N", default=4,
-                        help='Choose indent level for format yaml or json.')
+                        help='Choose indent level for format yaml or json')
     parser.add_argument('-r', '--recursive', default=False, action='store_true',
                         help="Recursively display dependencies")
     addStandardArgs(parser)
