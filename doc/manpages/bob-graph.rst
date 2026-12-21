@@ -24,64 +24,72 @@ Synopsis
 Description
 -----------
 
-Generate a dependency graph showing the dependencies of the given ``package``.
-If no other options are given a interactive dependency graph is generated in
-the ``graph`` subdirectory of the current working directory.
+Generate a dependency graph showing the dependencies of the given
+``PACKAGE``. The ``PACKAGE`` arguments are package paths, which can match more
+than one package. See :ref:`bobpaths(7) <manpage-bobpaths>` for the syntax. If
+no other options are given an interactive dependency graph is generated in the
+``graph`` subdirectory of the current working directory.
 
 Two graph types are supported: ``d3`` and ``dot``.
-The dot graph is helpfull for small projects or a very limited number of
+The dot graph is helpful for small projects or a very limited number of
 dependencies, while the D3 graph is a html page using a javascript library
 (www.d3js.org) to make a svg. This is interactive meaning it can be dragged
 and zoomed. Nodes are clickable to highlight dependencies.
 
+A separate graph is generated for each ``PACKAGE`` argument. The output file is
+named after the argument, keeping only letters, digits and spaces, unless
+``-f`` is given. The ``d3`` graph type creates a ``.html`` file that can be
+opened in a web browser. The ``dot`` graph type creates a ``.dot`` file that
+must be rendered by `Graphviz <https://graphviz.org>`_, e.g. by ``dot -Tsvg
+graph/root.dot -o root.svg``.
+
+In the ``--sandbox``, ``--dev-sandbox`` and ``--strict-sandbox`` modes, the
+dependencies to the sandbox images are shown in the graph too.
+
+The defaults of the ``--type``, ``--max-depth`` and ``-o`` options can be set
+in the :ref:`configuration-config-commands` section of the user configuration.
+
 Options
 -------
 
-``-c CONFIGFILE``
-    Use config File
+``-h, --help``
+    Show the help message and exit.
 
-``-D DEFINES``
-    Override default environment variable
+.. include:: std-opt-cfg.rst
 
-``--destination``
-    Destination of graph output files.
+``--destination DEST``
+    Destination directory of graph output files. Defaults to the ``graph``
+    subdirectory of the current working directory. The directory is created
+    if it does not exist.
 
-``--dev-sandbox``
-    Enable development sandboxing. Include sandbox dependencies in the graph.
-
-``-e, --excludes``
-    Do not show packages matching this regex. (And all it's
-    dependencies)
+``-e EXCLUDES, --exclude EXCLUDES``
+    Do not show packages whose name matches this regular expression. Their
+    dependencies are not followed either. Such dependencies are still shown if
+    they are reachable through other packages. The regular expression may match
+    anywhere in the package name. May be given more than once.
 
 ``-f FILENAME, --filename FILENAME``
-    Name of Outputfile.
+    Name of the output file, without extension. If more than one ``PACKAGE``
+    is given, all graphs are written to the same file and only the last one is
+    retained.
 
 ``-H HIGHLIGHTS, --highlight HIGHLIGHTS``
-    Highlight packages matching this regex.
-
+    Highlight packages whose name matches this regular expression. The regular
+    expression may match anywhere in the package name. May be given more than
+    once.
 
 ``-n MAX_DEPTH, --max-depth MAX_DEPTH``
-    Max depth. Show only the first ``n`` dependencies of ``package``.
+    Max depth. Show only the dependencies of ``PACKAGE`` up to the given
+    depth. By default, all dependencies are shown.
 
-``--no-sandbox``
-    Disable sandboxing. The graph will not have sandbox dependencies. This is
-    the default.
+``-o KEY=VALUE``
+    Set extended option ``KEY`` to ``VALUE``. May be given more than once. See
+    :ref:`bob-graph-extended-options` for the list of available options.
 
-``--sandbox``
-    Enable partial sandboxing. Include sandbox dependencies in the graph.
+.. include:: std-opt-sandbox.rst
 
-``--slim-sandbox``
-    Enable slim sandboxing.
-
-``--strict-sandbox``
-    Enable strict sandboxing. Include sandbox dependencies in the graph.
-
-``-t, --type``
+``-t TYPE, --type TYPE``
     Set the graph type. ``d3`` (default) or ``dot``.
-
-``-o OPTIONS``
-    Set extended options. (See :ref:`bob-graph-extended-options` for the list of
-    available options.
 
 .. _bob-graph-extended-options:
 
@@ -98,8 +106,10 @@ d3.showScm
    Add the package scm's to the mouse-over box.
 
 d3.localLib
-   Use a local version of d3.v4.min.js. This is copied to the graph
-   folder making it possible to use the graph offline.
+   Type: path
+   Use a local version of d3.v4.min.js. The value is the path to the file. It
+   is copied to the graph folder making it possible to use the graph offline.
+   If the file is not found, the online version is used.
 
 d3.dragNodes
    Type: boolean
