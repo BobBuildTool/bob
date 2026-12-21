@@ -30,12 +30,20 @@ This command is intended to list the status of all checkouts, especially
 modifications, in a project. It can be used in two different modes. If the
 command is invoked without a package then all workspaces of the project are
 scanned for SCM changes. The other mode, when called with at least one
-package, shows only the status of the given package(s). In this case the
+package, shows only the status of the given package(s). The ``packages``
+arguments are package paths, which can match more than one package. See
+:ref:`bobpaths(7) <manpage-bobpaths>` for the syntax. In this case the
 ``--develop`` (default) and ``--release`` options may be used to select the
 workspaces. Adding ``-r`` scans the dependencies of the given package(s) too.
+The configuration files (``-c``), environment definitions (``-D``) and the
+sandbox mode are only relevant in this mode. They should be the same as for the
+build of the packages.
 
 Options
 -------
+
+``-h, --help``
+    Show the help message and exit.
 
 ``--attic``
     Consider attic directories too.
@@ -56,12 +64,6 @@ Options
 ``--develop``
     Use developer mode. This is the default.
 
-``--dev-sandbox``
-    Enable development sandboxing.
-
-``--no-sandbox``
-    Disable sandboxing
-
 ``-r, --recursive``
     Recursively display dependencies. Only declared dependencies are
     considered, i.e. packages that are named in the ``depends`` section of the
@@ -71,14 +73,7 @@ Options
 ``--release``
     Use release mode.
 
-``--sandbox``
-    Enable partial sandboxing.
-
-``--slim-sandbox``
-    Enable slim sandboxing.
-
-``--strict-sandbox``
-    Enable strict sandboxing.
+.. include:: std-opt-sandbox-mode.rst
 
 ``--show-clean``
     Show the status of a checkout even if unmodified. This includes
