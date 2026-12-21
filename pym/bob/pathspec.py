@@ -968,8 +968,8 @@ class PackageSet:
     def walkPackagePath(self, path):
         """Legacy path walking.
 
-        Does not support any advanced query features. Guarenteed to return only
-        a single package. If any path element is not found a error is thrown.
+        Does not support any advanced query features. Guaranteed to return only
+        a single package. If any path element is not found an error is thrown.
         """
         # replace aliases
         path = self.__substAlias(path)

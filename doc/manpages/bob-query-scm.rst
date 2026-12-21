@@ -164,18 +164,14 @@ properties that they do not know.
 Options
 -------
 
-``-c CONFIGFILE``
-    Use config File
+``-h, --help``
+    Show the help message and exit.
 
-``-D DEFINES``
-    Override default environment variable
+.. include:: std-opt-cfg.rst
 
 ``--default DEFAULT``
     Text that replaces placeholders of missing properties in the templates of
     the ``templated`` format. Defaults to the empty string.
-
-``--dev-sandbox``
-    Enable development sandboxing.
 
 ``-f TEMPLATES, --template TEMPLATES``
     Set the output template of an SCM type for the ``templated`` format
@@ -190,20 +186,11 @@ Options
     Choose indentation level (number of spaces) for format yaml and json.
     Must be larger than 0. Defaults to 4.
 
-``--no-sandbox``
-    Disable sandboxing
-
 ``-r, --recursive``
-    Recursively display dependencies
+    Recursively display dependencies. See `Description`_ for the order in
+    which the packages are visited.
 
-``--sandbox``
-    Enable partial sandboxing.
-
-``--slim-sandbox``
-    Enable slim sandboxing.
-
-``--strict-sandbox``
-    Enable strict sandboxing.
+.. include:: std-opt-sandbox.rst
 
 See also
 --------

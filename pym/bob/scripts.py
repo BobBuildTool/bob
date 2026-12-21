@@ -140,14 +140,14 @@ availableCommands = {
     "archive"       : ('hl', __archive, "Manage binary artifact archives"),
     "build"         : ('hl', __build, "Build (sub-)packages in release mode"),
     "dev"           : ('hl', __develop, "Build (sub-)packages in development mode"),
-    "clean"         : ('hl', __clean, "Delete unused src/build/dist paths of release builds"),
-    "graph"         : ('hl', __graph, "Make a interactive dependency graph"),
+    "clean"         : ('hl', __clean, "Delete unused workspace, attic and shared directories"),
+    "graph"         : ('hl', __graph, "Generate dependency graph"),
     "help"          : ('hl', __help, "Display help information about command"),
     "init"          : ('hl', __init, "Initialize build tree"),
     "jenkins"       : ('hl', __jenkins, "Configure Jenkins server"),
     "layers"        : ('hl', __layers, "Handle layers"),
     "ls"            : ('hl', __ls, "List package hierarchy"),
-    "project"       : ('hl', __project, "Create project files"),
+    "project"       : ('hl', __project, "Create IDE project files"),
     "show"          : ('hl', __show, "Show properties of a package"),
     "status"        : ('hl', __status, "Show SCM status"),
 
@@ -155,7 +155,7 @@ availableCommands = {
     "query-scm"     : ('ll', __queryscm, "Query SCM information"),
     "query-recipe"  : ('ll', __queryrecipe, "Query package sources"),
     "query-path"    : ('ll', __querypath, "Query path information"),
-    "query-meta"    : ('ll', __querymeta, "Query Package meta information"),
+    "query-meta"    : ('ll', __querymeta, "Query metaEnvironment variables"),
 
     "_invoke"       : (None, __invoke, ""),
     "_jexec"        : (None, __jenkinsExecute, "")
@@ -199,7 +199,7 @@ def catchErrors(fun, *args, **kwargs):
                   file=sys.stderr)
         ret = 3
     except Exception:
-        print(colorize("""An internal Exception has occured. This should not have happenend.
+        print(colorize("""An internal Exception has occurred. This should not have happened.
 Please open an issue at https://github.com/BobBuildTool/bob with the following backtrace:""", "31;1"), file=sys.stderr)
         print("Bob version", BOB_VERSION, file=sys.stderr)
         import traceback
@@ -227,13 +227,13 @@ def bob(bobRoot = None):
         parser.add_argument('--version', dest='version', action='store_true', help="Show version")
         parser.add_argument('--debug',   dest='debug', help="Enable debug modes (audit,pkgck,ngd,prof)")
         parser.add_argument('-i', dest='ignore_commandCfg', default=False, action='store_true',
-                help="Use bob's default argument settings and do not use commands section of the userconfig.")
+                help="Use bob's default argument settings and ignore the 'commands' section of the user configuration")
         parser.add_argument('--color', dest='color_mode',
                 help="Color mode of console output (default: auto)",
                 choices=['never', 'always', 'auto'])
         parser.add_argument("--query", dest='query_mode', metavar="MODE",
                 choices=['nullset', 'nullglob', 'nullfail'],
-                help="Handling of emtpy queries (default: nullglob)")
+                help="Handling of empty queries (default: nullglob)")
         parser.add_argument('command', nargs='?', help="Command to execute")
         parser.add_argument('args', nargs=argparse.REMAINDER, help="Arguments to command")
 

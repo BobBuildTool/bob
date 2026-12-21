@@ -161,7 +161,7 @@ Bug fixes
   will be rebuilt instead of crashing. (:issue:`529`)
 * Fixed git SCM switch when going back to older revision. If gitCommitOnBranch
   is active and commit and branch are configured in the recipe changing the
-  commit back to a older one did not update the sources back to the configured
+  commit back to an older one did not update the sources back to the configured
   version. Instead they remained on the current version. (:pull:`531`)
 * Fixed inline git SCM switch if the ``references`` or ``dissociate`` property
   changes. (:pull:`537`)

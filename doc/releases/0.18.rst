@@ -201,7 +201,7 @@ Other behavioural changes
   Almost all standard environment variables on Windows were added to the
   whitelist. They may be needed by some tools because they describe standard
   directory locations. See :ref:`configuration-config-whitelist` for the
-  authorative list of variables.
+  authoritative list of variables.
 
 * Jenkins builds now obey the ``shallow`` property of individual ``git`` SCMs.
 

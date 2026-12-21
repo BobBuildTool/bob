@@ -509,18 +509,18 @@ def doGraph(argv, bobRoot):
         help="Graph entry (sub-)package")
     addStandardArgs(parser)
     parser.add_argument('--destination', metavar="DEST",
-        help="Destination of graph files.")
+        help="Destination of graph files")
     parser.add_argument('-e', '--exclude', default=[], action='append', dest="excludes",
-        help="Do not show packages matching this regex. (And all it's deps)")
+        help="Do not show packages matching this regex and do not follow their dependencies (may be specified multiple times)")
     parser.add_argument('-f', '--filename', default=None,
-        help="Name of Outputfile.")
+        help="Name of output file")
     parser.add_argument('-H', '--highlight', default=[], action='append', dest="highlights",
-        help="Highlight packages matching this regex.")
-    parser.add_argument('-n', '--max-depth', type=int, default=None, help="Max depth.")
+        help="Highlight packages matching this regex (may be specified multiple times)")
+    parser.add_argument('-n', '--max-depth', type=int, default=None, help="Maximum depth of the graph")
     parser.add_argument('-t', '--type', choices=['d3', 'dot'], default=None,
         help="Graph type. d3 (default) or dot")
     parser.add_argument("-o", default=[], action='append', dest='options',
-        help="Set extended options")
+        help="Set extended options (KEY=VALUE, may be specified multiple times)")
     args = parser.parse_args(argv)
 
     defines = processDefines(args.defines)

@@ -151,21 +151,21 @@ def addCConfig(cProjectFile, excludePackages, includeDirs, buildName, id, buildA
     cProjectFile.write('</cconfiguration>\n')
 
 def eclipseCdtGenerator(package, argv, extra, bobRoot):
-    parser = argparse.ArgumentParser(prog="bob project eclipse-cdt", description='Generate Eclipse CDT Project Files')
+    parser = argparse.ArgumentParser(prog="bob project eclipseCdt", description='Generate Eclipse CDT project files')
     parser.add_argument('-u', '--update', default=False, action='store_true',
                         help="Update project files (.project)")
     parser.add_argument('--buildCfg', action='append', default=[], type=lambda a: a.split("::"),
-         help="Adds a new buildconfiguration. Format: <Name>::<flags>")
+         help="Add a new build configuration. Format: <Name>::<flags>")
     parser.add_argument('--overwrite', action='store_true',
-        help="Remove destination folder before generating.")
+        help="Remove destination folder before generating")
     parser.add_argument('--destination', metavar="DEST",
-        help="Destination of project files")
+        help="Destination of project files (default: projects/NAME)")
     parser.add_argument('--name', metavar="NAME",
-        help="Name of project. Default is complete_path_to_package")
+        help="Name of project (default: package name)")
     parser.add_argument('--exclude', default=[], action='append', dest="excludes",
-            help="Packages will be marked as 'exclude from build' in eclipse. Usefull if indexer runs OOM.")
+            help="Packages will be marked as 'exclude from build' in Eclipse. Useful if indexer runs OOM")
     parser.add_argument('-I', dest="additional_includes", default=[], action='append',
-        help="Additional include directories. (added recursive starting from this directory)")
+        help="Additional include directories (added recursively, starting from this directory)")
 
     args = parser.parse_args(argv)
     extra = " ".join(quote(e) for e in extra)

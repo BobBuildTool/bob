@@ -168,31 +168,31 @@ def parseArgumentLine(line):
     return lines
 
 def qtProjectGenerator(package, argv, extra, bobRoot):
-    parser = argparse.ArgumentParser(prog="bob project qt-project", description='Generate QTCreator Project Files')
+    parser = argparse.ArgumentParser(prog="bob project qt-creator", description='Generate QtCreator project files')
     parser.add_argument('-u', '--update', default=False, action='store_true',
                         help="Update project files (.files, .includes, .config)")
     parser.add_argument('--buildCfg', action='append', default=[], type=lambda a: a.split("::"),
-         help="Adds a new buildconfiguration. Format: <Name>::<flags>")
+         help="Add a new build configuration. Format: <Name>::<flags>")
     parser.add_argument('--overwrite', action='store_true',
-        help="Remove destination folder before generating.")
+        help="Remove destination folder before generating")
     parser.add_argument('--destination', metavar="DEST",
-        help="Destination of project files")
+        help="Destination of project files (default: projects/NAME)")
     parser.add_argument('--name', metavar="NAME",
-        help="Name of project. Default is complete_path_to_package")
+        help="Name of project (default: package name)")
     parser.add_argument('-I', dest="additional_includes", default=[], action='append',
-        help="Additional include directories. (added recursive starting from this directory).")
+        help="Additional include directories (added recursively, starting from this directory)")
     parser.add_argument('-f', '--filter', metavar="Filter",
-        help="File filter. A regex for matching additional files.")
+        help="File filter. A regex for matching additional files")
     parser.add_argument('--exclude', default=[], action='append', dest="excludes",
-            help="Package filter. A regex for excluding packages in QTCreator.")
+            help="Package filter. A regex for excluding packages in QtCreator")
     parser.add_argument('--include', default=[], action='append', dest="include",
-            help="Include package filter. A regex for including only the specified packages in QTCreator.")
+            help="Include package filter. A regex for including only the specified packages in QtCreator")
     parser.add_argument('--kit',
         help="Kit to use for this project")
     parser.add_argument('-S', dest="start_includes", default=[], action='append',
-        help="Additional include directories, will be placed at the beginning of the include list.")
+        help="Additional include directories, will be placed at the beginning of the include list")
     parser.add_argument('-C', dest="config_defs", default=[], action='append',
-        help="Add line to .config file. Can be used to specify preprocessor defines used by the QTCreator.")
+        help="Add line to .config file. Can be used to specify preprocessor defines used by QtCreator")
 
     args = parser.parse_args(argv)
     extra = " ".join(quote(e) for e in extra)

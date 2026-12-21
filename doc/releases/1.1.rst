@@ -41,7 +41,7 @@ Bob ls-recipes
 
 Bob gained a new command: :ref:`manpage-ls-recipes`. It can be used to list all
 known recipes. In contrast to the :ref:`manpage-bob-ls` command, which works on
-packages, this command works on recipes. Additionally, the ouput can be
+packages, this command works on recipes. Additionally, the output can be
 filtered to show only used recipes or recipes that are currently orphaned,
 i.e., not referenced by a root package.
 

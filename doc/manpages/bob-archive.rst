@@ -17,25 +17,38 @@ Generic command format:
 
 ::
 
-    bob archive [-h] [-l | -a | -b name] subcommand ...
+    bob archive [-h] [-l | -a | -b NAME] subcommand ...
 
 Available sub-commands:
 
 ::
 
-    bob archive clean [-h] [--dry-run] [-n] [-v] [-f]
+    bob archive clean [-h] [--dry-run] [-n] [-v, --verbose] [-f, --fail]
                       expression [expression ...]
-    bob archive find [-h] [-n] [-v] [-f] expression [expression ...]
-    bob archive scan [-h] [-v] [-f]
+    bob archive find [-h] [-n] [-v, --verbose] [-f, --fail]
+                     expression [expression ...]
+    bob archive scan [-h] [-v, --verbose] [-f, --fail]
 
 Description
 -----------
 
 The bob archive command can be used to manage binary artifact archives.
-The command works on the archives defined in the user configuration :ref:`archive <configuration-config-archive>` .
-The archives require the `managed` flag.
-The archives to work on need to be explicitly specified (`-l`, `-a`, `-b`). These arguments are mutually exclusive.
-Write access to the current working directory is required to create an index cache.
+The command works on the archives defined in the user configuration
+:ref:`archive <configuration-config-archive>`. The archives require the
+``managed`` flag. This is only supported by the ``file``, ``http`` and
+``gitea`` backends.
+
+If only a single archive is configured, the command works on this archive. If
+more than one archive is configured, the archives to work on need to be
+selected explicitly by ``-a`` or ``-b``. Alternatively, ``-l`` ignores the
+configuration and works on the current directory instead. These options are
+mutually exclusive.
+
+The audit trails of all artifacts are indexed in a cache. The cache is stored
+in the ``.bob-archive.sqlite3`` file in the current working directory. Write
+access to the current working directory is thus required. The cache is updated
+incrementally by scanning the archive for new or changed artifacts (see the
+``scan`` sub-command below).
 
 Artifacts are managed by the information included in their :ref:`Audit Trail
 <audit-trail>`. See the Audit Trail documentation for a detailed description of
@@ -68,10 +81,15 @@ the included data. Currently the ``bob archive`` command has access to the
    package.  It is also possible that multiple packages produce the identical
    result. Only one such package will usually be built by Bob. None of these
    alternate possible package paths are recorded so you should double check if
-   you query actually maches.
+   your query actually matches.
 
 Options
 -------
+
+The following options must be given before the sub-command:
+
+``-h, --help``
+    Show the help message and exit.
 
 ``-l, --local``
     Instead of working with the archives defined in the user configuration, the
@@ -84,23 +102,29 @@ Options
     configuration.
 
 ``-b, --backend NAME``
-    `NAME` is the name of the archive defined in the user configuration.
-    Multiple archives may be provided by repeatedly using `-b`.  The command is
-    executed on all of those archives.
+    ``NAME`` is the name of the archive defined in the user configuration
+    (the ``name`` key of the archive). Multiple archives may be provided by
+    repeatedly using ``-b``. The command is executed on all of those archives.
+
+The following options are given after the sub-command:
 
 ``--dry-run``
-    Do not actually delete any artifacts but show what would get removed.
+    Do not actually delete any artifacts but print the paths of the artifacts
+    that would get removed. Only supported by ``clean``.
+
+``-f, --fail``
+    Return a non-zero exit code if the archive is empty, i.e. if the scan did
+    not find any artifact.
 
 ``-n``
     Don't rescan the archive for new artifacts. The command will work on the
     last scanned data. Useful if the scan takes a long time (e.g. big archive
-    on network mount) and was already run recently.
+    on network mount) and was already run recently. Only supported by
+    ``clean`` and ``find``.
 
-``-v``
-    Be a bit more chatty on what is done.
-
-``-f``
-    Return a non-zero exit code in case of errors
+``-v, --verbose``
+    Be a bit more chatty on what is done. Prints the name of the processed
+    archives, the scanned artifacts and the deleted artifacts.
 
 Commands
 --------
@@ -130,10 +154,12 @@ clean
     * Strings and fields can be compared by the following operators (in
       decreasing precedence): ``<``, ``<=``, ``>``, ``>=``, ``==``, ``!=``.
       They are compared character by character by their unicode code point. If
-      the end of a operand is reached before finding a difference the string
+      the end of an operand is reached before finding a difference the string
       lengths are compared instead.
     * String comparisons can be logically combined with ``&&`` (and)
       respectively ``||`` (or). There is also a ``!`` (not) logical operator.
+      The ``!`` operator has the highest precedence, followed by the
+      comparison operators, ``&&`` and finally ``||``.
     * Parenthesis can be used to override precedence.
 
     The optional *Limit* field must be an integer number greater than zero. It
@@ -142,7 +168,8 @@ clean
     artifacts are sorted by the ``build.date`` field in descending order so
     that only the most recent *Limit* artifacts are retained.  If *Field* is
     not populated the artifact is always put at the end of the list. Specify
-    ``ASC`` to sort the artifacts in ascending order by *Field*.
+    ``ASC`` to sort the artifacts in ascending order by *Field*. The keywords
+    ``LIMIT``, ``ORDER BY``, ``ASC`` and ``DESC`` are case insensitive.
 
     A typical usage of the ``clean`` command is to remove old artifacts from a
     continuous build artifact archive. Suppose the root package that is built
@@ -167,11 +194,14 @@ clean
 find
     Find artifacts matching a retention expression.
 
-    This expressions that can be given to this command are the same as for the
+    The expressions that can be given to this command are the same as for the
     ``clean`` command above. All artifacts that match at least one of the
-    expressions are printed on stdout. Use this command to search for
-    particular artifacts or to check that you retention expressions actually
-    match the intended artifacts.
+    expressions are printed on stdout. Unlike ``clean``, artifacts that are
+    only referenced by matching artifacts are not printed. The output starts
+    with the name of the archive, followed by the paths of the matching
+    artifacts, one per line. Use this command to search for particular
+    artifacts or to check that your retention expressions actually match the
+    intended artifacts.
 
 
 scan
@@ -202,4 +232,4 @@ the ``-a`` (all) option, though::
     bob archive -a clean "build.date >= \"$(date -u -Idate -d-2years)\""
 
 This will read ``default.yaml`` and do the maintenance remotely. This is only
-supported for the ``file`` and ``http`` backends, though.
+supported for the ``file``, ``http`` and ``gitea`` backends, though.

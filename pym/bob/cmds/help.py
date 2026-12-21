@@ -55,12 +55,12 @@ def showManPage(manPage, manSection):
 
 def doHelp(availableCommands, argv, bobRoot):
     parser = argparse.ArgumentParser(prog="bob help",
-        description="Display help information about command.")
+        description="Display help information about command")
     # Help without a command parameter gets handled by the main argument parser
     # in pym/bob/scripts.py.
     parser.add_argument('command', nargs='?', help="Command to get help for")
     parser.add_argument('-a', '--all', action='store_true',
-                        help="print all available commands")
+                        help="Print all available commands")
 
     args = parser.parse_args(argv)
 

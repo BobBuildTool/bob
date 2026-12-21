@@ -39,12 +39,12 @@ been executed or does not exist), the line is omitted.
     parser.add_argument('-q', dest="quiet", action="store_true",
         help="Be quiet in case of errors")
     parser.add_argument('--fail', action="store_true",
-        help="Return a non-zero error code in case of errors")
+        help="Return a non-zero exit code in case of errors")
 
     addStandardArgs(parser, None)
 
     group = parser.add_mutually_exclusive_group()
-    group.add_argument('--develop', action='store_true',  dest='dev', help="Use developer mode", default=True)
+    group.add_argument('--develop', action='store_true',  dest='dev', help="Use developer mode (default)", default=True)
     group.add_argument('--release', action='store_false', dest='dev', help="Use release mode")
 
     # Parse args

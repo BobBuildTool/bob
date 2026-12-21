@@ -27,14 +27,16 @@ Synopsis
                   packageAuditFiles,packageNetAccess,packageTools,
                   packageToolsWeak,packageVars,packageVarsWeak,relocatable,
                   root,sandbox,scriptLanguage,shared}]
-            [--recursive]
+             [--recursive]
              packages [packages ...]
 
 
 Description
 -----------
 
-Show properties of one or more packages. Most properties are the same that
+Show properties of one or more packages. The ``packages`` arguments are
+package paths, which can match more than one package. See :ref:`bobpaths(7)
+<manpage-bobpaths>` for the syntax. Most properties are the same that
 are specified in the recipes. This command will show the final values of the
 properties that are used at build time. Additionally to the recipe properties
 the following synthetic properties are shown:
@@ -46,7 +48,7 @@ the following synthetic properties are shown:
    * ``name``: The package name
    * ``package``: The package path
    * ``recipe``: The recipe name that created this package
-   * ``checkoutVariantId``: The variant-Id of the package step. Different
+   * ``checkoutVariantId``: The variant-Id of the checkout step. Different
      checkout variant-Ids are always checked out separately.
    * ``buildVariantId``: The variant-Id of the build step.
    * ``packageVariantId``: The variant-Id of the package. See
@@ -68,18 +70,25 @@ The audit files (``checkoutAuditFiles``, ``buildAuditFiles`` and
 their condition is true.
 
 By default the information is shown as YAML document. If multiple packages are
-selected then multiple YAML documents are generated too. The output format can
-be controlled with the ``--format`` option. The ``flat`` format is a custom
-output format where each key/value pair is printed on a separate line.
+selected then multiple YAML documents are generated too. Each document starts
+with a ``--- # <package path>`` line. The output format can be controlled with
+the ``--format`` option. The ``json`` format prints a single object if only one
+package is selected, otherwise a list of objects. The ``flat`` format is a
+custom output format where each key/value pair is printed on a separate line.
+The properties of each package are preceded by a ``[<package path>]`` header
+line.
 
 The ``diff`` output mode is special because it compares two packages and shows
-the properties that are different between both packages.
+the properties that are different between both packages. The query must
+select exactly two packages.
 
 Options
 -------
 
-``--dev-sandbox``
-    Enable development sandboxing.
+``-h, --help``
+    Show the help message and exit.
+
+.. include:: std-opt-cfg.rst
 
 ``-f FIELD``
    Show only the given ``FIELD``. This option may be specified more than once
@@ -98,18 +107,15 @@ Options
    Disables the pretty printing of the ``yaml`` and ``json`` formats. The
    output will be more compact but is less readable.
 
-``--no-sandbox``
-   Disable sandboxing.
-
 ``--recursive``
    With ``--format diff``, find the first package with a direct difference
    by following differing dependencies from the same recipe. Display each
    package diff along the path and identify the dependency that leads to the
    next comparison. The selected fields and output options apply to every
-   diff. Exactly two packages must be selected.
+   diff. Exactly two packages must be selected. This option can only be used
+   with ``--format diff``.
 
-``--sandbox``
-   Enable partial sandboxing.
+.. include:: std-opt-sandbox.rst
 
 ``--show-common``
    The ``diff`` format suppresses identical fields by default. This option
@@ -121,8 +127,7 @@ Options
    package does not have a checkout- or build-step the respective properties do
    not exist and will never be shown.
 
-``--slim-sandbox``
-    Enable slim sandboxing.
+See also
+--------
 
-``--strict-sandbox``
-    Enable strict sandboxing.
+:ref:`bobpaths(7) <manpage-bobpaths>`

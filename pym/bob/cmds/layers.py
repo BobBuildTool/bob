@@ -11,12 +11,12 @@ from .helpers import processDefines, dumpYaml, dumpJson, dumpFlat
 
 def addDefaultArgs(parser):
     parser.add_argument('-lc', dest="layerConfig", default=[], action='append',
-        help="Additional layer config")
+        help="Use additional layer configuration file (may be specified multiple times)")
     parser.add_argument('-D', default=[], action='append', dest="defines",
-        help="Override default environment variable")
+        help="Define variable for layer SCMs (may be specified multiple times)")
 
 def doLayersStatus(argv):
-    parser = argparse.ArgumentParser(prog="bob layers status", description='Query layers SCM status')
+    parser = argparse.ArgumentParser(prog="bob layers status", description='Show SCM status of layers')
     addDefaultArgs(parser)
     parser.add_argument('--show-clean', action='store_true',
         help="Show SCM status even if layer is unmodified")
@@ -37,13 +37,13 @@ def doLayersStatus(argv):
 
 
 def doLayersUpdate(argv):
-    parser = argparse.ArgumentParser(prog="bob layers update", description='Update layers SCMs')
+    parser = argparse.ArgumentParser(prog="bob layers update", description='Update layer SCMs')
     addDefaultArgs(parser)
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--attic', action='store_true', default=None,
-        help="Move scm to attic if inline switch is not possible (default).")
+        help="Move SCM to attic if inline switch is not possible (default)")
     group.add_argument('--no-attic', action='store_false', default=None, dest='attic',
-        help="Do not move to attic, instead fail the build.")
+        help="Do not move SCM to attic, instead fail the update")
     parser.add_argument('-v', '--verbose', default=NORMAL, action='count',
         help="Increase verbosity (may be specified multiple times)")
 
@@ -73,7 +73,7 @@ def doLayersLs(argv):
     ex.add_argument('--indent', type=int, default=4,
         help="Number of spaces to indent (default: 4)")
     ex.add_argument('--no-indent', action='store_const', const=None,
-        dest='indent', help="No indent. Compact format.")
+        dest='indent', help="No indent. Compact format")
     parser.add_argument('--format', choices=['yaml', 'json', 'flat'],
         default="yaml", help="Output format")
 

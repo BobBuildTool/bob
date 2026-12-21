@@ -266,7 +266,7 @@ man_pages = [
     ('manpages/bob', 'bob', 'Functional package build system', ['Jan Klötzke'], 1),
     ('manpages/bob-archive', 'bob-archive', 'Manage binary artifacts archive', ['Jan Klötzke'], 1),
     ('manpages/bob-build', 'bob-build', 'Bob release mode build', ['Jan Klötzke'], 1),
-    ('manpages/bob-clean', 'bob-clean', 'Delete unused src/build/dist paths of release builds', ['Jan Klötzke'], 1),
+    ('manpages/bob-clean', 'bob-clean', 'Delete unused workspace, attic and shared directories', ['Jan Klötzke'], 1),
     ('manpages/bob-dev', 'bob-dev', 'Bob develop mode build', ['Jan Klötzke'], 1),
     ('manpages/bob-graph', 'bob-graph', 'Generate dependency graph', ['Ralf Hubert'], 1),
     ('manpages/bob-init', 'bob-init', 'Initialize out-of-source build tree', ['Jan Klötzke'], 1),

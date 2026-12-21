@@ -61,6 +61,9 @@ options, because the path leading to the selected packages is significant.
 Options
 -------
 
+``-h, --help``
+    Show the help message and exit.
+
 ``-a, --all``
     Show injected dependencies too. By default only declared dependencies (i.e.
     dependencies explicitly specified in the recipe) are displayed.
@@ -70,8 +73,7 @@ Options
     all packages, including identical ones. By default only unique packages,
     that were selected by the query, are displayed.
 
-``-c CONFIGFILE``
-    Use config File
+.. include:: std-opt-cfg.rst
 
 ``-d, --direct``
     List packages themselves, not their contents. This comes in handy if the
@@ -79,15 +81,6 @@ Options
     the selected package(s). Cannot be used at the same time as ``-p``. The
     ``-a``, ``-o`` and ``-r`` options will have no effect if ``-d`` is
     specified.
-
-``-D DEFINES``
-    Override default environment variable
-
-``--dev-sandbox``
-    Enable development sandboxing.
-
-``--no-sandbox``
-    Disable sandboxing
 
 ``-o, --origin``
     Show origin of injected dependencies. This is printed as relative path to
@@ -100,14 +93,7 @@ Options
 ``-r, --recursive``
     Recursively display dependencies
 
-``--sandbox``
-    Enable partial sandboxing.
-
-``--slim-sandbox``
-    Enable slim sandboxing.
-
-``--strict-sandbox``
-    Enable strict sandboxing.
+.. include:: std-opt-sandbox.rst
 
 ``-u, --unsorted``
     Show the packages in the order they were named in the recipe. By default

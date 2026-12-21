@@ -27,12 +27,20 @@ Examples:
 * ``/image//*[ "${LICENSE}" == "GPL" ]`` selects all GPL licensed packages that
   are descendants of the ``image`` top level package
 
-When Bob parses the recipes he builds an internal package graph. The general
+When Bob parses the recipes it builds an internal package graph. The general
 dependency structure is derived from the recipes. Depending on the actual
 content one or more packages are generated from a recipe. The Bob queries are
 working on the package graph. Ambient dependencies (tools, sandbox and
 interpreters) that a package inherits from its downstream recipes are not part
 of its children in the package graph.
+
+Packages that are identical, i.e. that are built from the same recipe with the
+same environment, tools and dependencies, are represented by a single node in
+the package graph, even if they are reachable through different paths. This is
+why the package graph is a directed acyclic graph and not a tree. All paths
+that lead to such a package select the very same package. See
+:ref:`manpage-bobpaths-results` below for how this affects the result of a
+query.
 
 The primary constructs of Bob paths are the location path and predicate
 expressions. Both are evaluated with respect to a context which consists of:
@@ -54,7 +62,7 @@ parameter which holds the current context package. The string function library
 stays constant throughout the whole evaluation.
 
 A path is parsed by first dividing the character string into tokens and then
-parsing the resulting sequence of tokens. Whitespaces are ignored between
+parsing the resulting sequence of tokens. Whitespace is ignored between
 tokens and may be freely injected. Some tokens (e.g. ``*``,  ``[`` or ``]``)
 collide with special characters of the shell. Care should be taken to correctly
 quote or escape these characters when invoking Bob from the command line.
@@ -159,10 +167,19 @@ Axis specifier
     * the ``direct-descendant-or-self`` axis contains the context package and
       the direct descendants of the context package.
 
+    In contrast to XPath there are no axes that select the parents or
+    ancestors of the context package. In particular, ``..`` is not supported.
+
 Package name test
     For every package that is reachable by the axis the package name is matched
-    with the package name test. Names must match exactly as given in the test.
-    The special ``*`` wildcard character matches zero or more characters.
+    with the package name test. The package name is the name that is shown by
+    :ref:`bob ls <manpage-bob-ls>`, e.g. the name of a multiPackage. Names must
+    match exactly as given in the test, the comparison is case sensitive. The
+    special ``*`` wildcard character matches zero or more characters. There are
+    no other wildcard characters.
+
+    The name test may consist of letters, digits and the characters ``_``,
+    ``.``, ``:``, ``+``, ``-`` and ``*``.
 
 Predicates
     The predicate expression further filters the package set that was generated
@@ -194,17 +211,20 @@ Predicate expressions
 ---------------------
 
 Predicate expressions are evaluated as boolean functions that yield either true
-or false. The expression is executed for a context package. If the expressions
+or false. The expression is executed for a context package. If the expression
 yields true the package is kept as result of the associated location path,
 otherwise the package is filtered.
 
 An expression may combine the following primitives to arbitrarily complex
-expressions. Several operators are available. Their associativity may be
-overruled by using parenthesis. Each primitive may be of only one of the
-following two types: string or boolean.  Depending on the context a (partial)
-expression of string type may be implicitly converted to a boolean value. The
-empty string, ``0`` and ``false`` (case insensitive) are treated as false. Any
-other string is converted to true.
+expressions. Several operators are available. Their precedence may be
+overruled by using parentheses. Each primitive may be of only one of the
+following two types: string or boolean. Location paths are of boolean type.
+String literals and string function calls are of string type. Depending on the
+context a (partial) expression of string type may be implicitly converted to a
+boolean value. The empty string, ``0`` and ``false`` (case insensitive) are
+treated as false. Any other string is converted to true. Boolean values cannot
+be converted to strings. Using a location path or an operator where a string
+is expected, e.g. as operand of ``==``, is an error.
 
 Location paths
 ~~~~~~~~~~~~~~
@@ -255,7 +275,8 @@ String function calls
     String functions may be called directly without relying on string
     substitution.  The general syntax is the function name, an opening
     parenthesis, zero or more arguments separated by comma and a closing
-    parenthesis.
+    parenthesis. The arguments may only be string literals or other function
+    calls. Calling an unknown function is an error.
 
     The following two lines are semantically equivalent::
 
@@ -264,7 +285,7 @@ String function calls
 
 The primitives can be combined with a number of operators. The following table
 lists all operators sorted by decreasing precedence. Operator precedence may be
-overruled by using parenthesis. The result of all operators is always a
+overruled by using parentheses. The result of all operators is always a
 boolean. String comparison is done character by character, based on the Unicode
 code point. If the end of string is reached the string lengths are compared.
 
@@ -290,6 +311,42 @@ See the following examples for some complex expressions:
   packages that are *not* GPL-licensed and have a declared or injected
   dependency to a GPL-licensed package
 
+.. _manpage-bobpaths-results:
+
+Query results
+-------------
+
+The location paths that are given on the command line are evaluated with the
+virtual root package as context package. Hence there is no difference between
+a relative and an absolute location path on the command line, except for
+:ref:`alias substitution <manpage-bobpaths-aliases>`. For example, ``foo`` and
+``/foo`` both select the ``foo`` top level package. An empty query or ``/``
+selects the virtual root package itself. Trailing slashes are ignored. For
+example, ``bob ls /`` lists all top level packages because they are the
+children of the virtual root package.
+
+The result of a query is a set of packages. Every package is contained only
+once, even if it was matched through different paths. The packages are
+returned in depth-first order of the package graph, where the children of each
+package are sorted by name. Most commands show the matched packages by their
+path from the virtual root package. If a package is reachable by more than one
+path, Bob shows the first path, in the above order, that only uses packages
+that were visited while evaluating the query. Because identical packages are
+represented only once, this is not necessarily the path that was given in the
+query. Use ``bob ls -A`` to see all paths to a package.
+
+If no package matches a query, the behaviour depends on the query mode that is
+selected by the global ``--query`` option of :ref:`bob(1) <manpage-bob>`. By
+default, an empty result is only an error if all steps up to the one that did
+not match anything use exact package names, e.g. ``foo/bar`` where ``foo`` has
+no ``bar`` child. If wildcards, predicates or descendant axes are involved, the
+result is just empty.
+
+A few commands, e.g. :ref:`bob project <manpage-bob-project>`, require that exactly
+one package is given. They do not support the query language but only accept
+plain paths of package names separated by ``/``, e.g. ``foo/bar``. Aliases are
+still substituted for such paths.
+
 .. _manpage-bobpaths-aliases:
 
 Alias substitution
@@ -301,6 +358,12 @@ location paths (e.g.  ``/foo``) and relative location paths in predicates (e.g.
 ``*[ foo ]``) are not subject to alias substitution. Aliases are only
 substituted once. It is therefore not possible to reference an alias from
 another alias definition.
+
+Aliases are defined by the :ref:`alias <configuration-config-alias>` key of
+the user configuration. The substitution is purely textual. The alias name is
+replaced by its definition if it matches the whole first step of the path,
+i.e. everything up to the first ``/``. The definition may thus contain any
+query syntax.
 
 Example definitions::
 

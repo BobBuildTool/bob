@@ -631,7 +631,7 @@ only once. Due to the multiple references different variants of the dependency
 could be created, though. This was detected only if the result of the
 dependencies was used. Otherwise this created unaddressable packages that
 cannot be built individually.  It is also possible that, even if the packages
-themself are of the same variant, they might provide different dependencies or
+themselves are of the same variant, they might provide different dependencies or
 variables upwards. This is handled but not easily detectable by the user.
 
 Old behavior

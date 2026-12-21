@@ -16,12 +16,13 @@ Synopsis
 ::
 
     bob dev [-h, --help] [--destination DEST] [-j, --jobs [JOBS]] [-k, --keep-going] [-f, --force]
-            [-n, --no-deps] [-p, --with-provided] [--without-provided] [-A | --no-audit]
+            [-n, --no-deps] [-p, --with-provided | --without-provided]
+            [-A, --no-audit | --audit]
             [-b, --build-only | -B, --checkout-only | --normal]
             [--clean | --incremental] [--always-checkout RE] [--resume]
             [-q, --quiet] [-v, --verbose] [--no-logfiles] [-D VAR=VALUE] [-c CONFIGFILE]
             [-lc LAYERCONFIG] [-e NAME] [-E] [-M VAR=VALUE] [--upload]
-            [--link-deps] [--no-link-deps] [--download MODE]
+            [--link-deps | --no-link-deps] [--download MODE]
             [--download-layer MODE] [--shared | --no-shared]
             [--install | --no-install]
             [--sandbox | --slim-sandbox | --dev-sandbox | --strict-sandbox | --no-sandbox]

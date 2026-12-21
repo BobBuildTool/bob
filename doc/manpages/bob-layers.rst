@@ -13,11 +13,19 @@ bob-layers
 Synopsis
 --------
 
+Generic command format:
+
 ::
 
-    bob layers update [-h] [-lc LAYERCONFIG] [-D DEFINES]
-                      [--indent INDENT | --no-indent]
-                      [--format {yaml,json,flat}]
+    bob layers [-h] {ls,update,status} ...
+
+Available sub-commands:
+
+::
+
+    bob layers ls [-h] [-lc LAYERCONFIG] [-D DEFINES]
+                  [--indent INDENT | --no-indent]
+                  [--format {yaml,json,flat}]
     bob layers status [-h] [-lc LAYERCONFIG] [-D DEFINES] [--show-clean]
                       [--show-overrides] [-v]
     bob layers update [-h] [-lc LAYERCONFIG] [-D DEFINES]
@@ -26,15 +34,38 @@ Synopsis
 Description
 -----------
 
-Update layers or show their status. The following sub-commands are available:
+Update layers or show their status.
+
+Layers are declared in the ``layers`` section of the ``config.yaml`` file of
+the project (see :ref:`configuration-config-layers`). Layers that have an SCM
+attached are *managed* layers. They are checked out by Bob into the ``layers``
+directory of the project (respectively build) directory. Managed layers
+require the :ref:`policies-managedLayers` policy. Layers without SCM are
+*unmanaged*. They must be provided by the user.
+
+Normally, managed layers are updated automatically by :ref:`bob dev
+<manpage-dev>` and :ref:`bob build <manpage-build>`. This command can be used
+to update them explicitly or to inspect their state. The following
+sub-commands are available:
 
 ``ls``
     List known layers and their properties. There are multiple output formats
     available. The output of this command is supposed to stay stable and is
     thus suitable for scripting.
 
+    For each layer, the following properties are shown:
+
+    ``disposition``
+        Either ``managed`` or ``unmanaged``.
+    ``path``
+        The path of the layer directory.
+    ``scm``
+        The properties of the layer SCM. Only present for managed layers.
+
 ``update``
-    Updates the layers.
+    Updates the layers. New managed layers are checked out and existing
+    layers are updated. Layers that are not referenced any more are moved to
+    the ``layers.attic`` directory.
 
 ``status``
     Show the SCM-status of each layer and optionally list modifications. See
@@ -43,6 +74,9 @@ Update layers or show their status. The following sub-commands are available:
 
 Options
 -------
+
+``-h, --help``
+    Show the help message and exit.
 
 ``--attic``
     Move layer workspace to attic if inline SCM switching is not possible.
@@ -69,10 +103,10 @@ Options
 ``-lc LAYERCONFIG``
     Use additional layer configuration file.
 
-    This configuration file is used to control the layers checkout. It support
+    This configuration file is used to control the layers checkout. It supports
     only a subset of the :ref:`configuration-config` file keys, namely
     ``layersInclude``, ``layersRequire``, ``layersScmOverrides`` and
-    ``layersWhitelist``
+    ``layersWhitelist``.
 
     The ``.yaml`` suffix is appended automatically and the configuration file
     is searched relative to the build directory, unless an absolute path is
@@ -80,12 +114,14 @@ Options
     the order as they appeared on the command line. Later files on the command
     line have a higher precedence.
 
-``-D VAR=VALUE``
-    Override default or set environment variable.
+``-D VAR[=VALUE]``
+    Define a variable for the layer SCMs.
 
-    Sets the variable ``VAR`` to ``VALUE``. This overrides the value possibly
-    set by ``default.yaml``, config files passed by ``-c`` or any file that was
-    included by either of these files.
+    Sets the variable ``VAR`` to ``VALUE``. The variables are available for
+    the substitution of the layer SCM properties in ``config.yaml``. If
+    ``=VALUE`` is omitted, the variable is set to the empty string. May be
+    given more than once. You should pass the same definitions as to
+    :ref:`bob dev <manpage-dev>` resp. :ref:`bob build <manpage-build>`.
 
 ``--show-clean``
     Show the status of a layer even if unmodified. This includes
@@ -99,4 +135,7 @@ Options
     detailed override status.
 
 ``-v, --verbose``
-    Increase verbosity (may be specified multiple times)
+    Increase verbosity (may be specified multiple times). For ``update``, the
+    output of the SCM operations is shown. For ``status``, see :ref:`bob
+    status <manpage-bob-status-verbosity>` for the effect of the verbosity
+    levels.

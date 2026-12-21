@@ -23,29 +23,25 @@ Description
 -----------
 
 Print the involved recipe and class files of packages. Each file name is
-printed only once, even if multiple packages are specied that share source
-files.
+printed only once, even if multiple packages are specified that share source
+files. The file names are printed one per line, sorted alphabetically.
+
+The ``packages`` arguments are package paths, which can match more than one
+package. See :ref:`bobpaths(7) <manpage-bobpaths>` for the syntax. Only the
+recipe and class files of the selected packages themselves are printed, not
+the files of their dependencies.
 
 Options
 -------
 
-``-c CONFIGFILE``
-    Use config File
+``-h, --help``
+    Show the help message and exit.
 
-``-D DEFINES``
-    Override default environment variable
+.. include:: std-opt-cfg.rst
 
-``--dev-sandbox``
-    Enable development sandboxing.
+.. include:: std-opt-sandbox.rst
 
-``--no-sandbox``
-    Disable sandboxing
+See also
+--------
 
-``--sandbox``
-    Enable partial sandboxing.
-
-``--slim-sandbox``
-    Enable slim sandboxing.
-
-``--strict-sandbox``
-    Enable strict sandboxing.
+:ref:`bobpaths(7) <manpage-bobpaths>` :ref:`bob-ls-recipes(1) <manpage-ls-recipes>`

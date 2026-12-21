@@ -11,7 +11,7 @@ Glossary
    Build-Id
         Describes *what* is actually being built. This takes into account the
         actual sources of the checkout step, the build- and package-step scripts
-        and recursively all depenencies. It identifies the (expected) build
+        and recursively all dependencies. It identifies the (expected) build
         result and is used as index key of binary artifacts. See
         :ref:`concepts-implicit-versioning`.
 

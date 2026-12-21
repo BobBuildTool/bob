@@ -75,7 +75,7 @@ Bob build / bob dev
 
   A new :ref:`manpage-bob-init` command was added, which initializes a build
   tree that points to the project root directory where the recipes are read
-  from. The build tree might have it's own ``default.yaml`` too.
+  from. The build tree might have its own ``default.yaml`` too.
 
 Changed behaviour
 -----------------

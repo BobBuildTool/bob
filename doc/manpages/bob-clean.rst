@@ -38,9 +38,11 @@ location <configuration-config-share>`.
 
 The identification of the unreferenced workspace directories is based on the
 current recipes, user configuration files and environment definitions. You
-should therefore pass the same options to *bob clean* (``-c``, ``-D``) that you
-would also pass to *bob build* resp. *bob dev*. If in doubt use ``--dry-run``
-to see what would be deleted.
+should therefore pass the same options to *bob clean* (``-c``, ``-D`` and the
+sandbox mode) that you would also pass to *bob build* resp. *bob dev*. If in
+doubt use ``--dry-run`` to see what would be deleted. Only directories that
+were created by Bob are considered. Other files and directories in the project
+are never touched.
 
 Workspaces that hold source code are never deleted by default. Add the ``-s``
 option to consider these workspace directories too. Bob will still check each
@@ -60,6 +62,9 @@ unused packages, regardless of the quota, use the ``--all-unused`` option.
 Options
 -------
 
+``-h, --help``
+    Show the help message and exit.
+
 ``--develop``
     Clean develop mode (*bob dev*) directories. This is the default.
 
@@ -69,11 +74,10 @@ Options
 ``--attic``
     Remove attic directories.
 
-``--dev-sandbox``
-    Enable development sandboxing.
-
-``--no-sandbox``
-    Disable sandboxing
+    Bob moves source workspaces into the attic if they cannot be updated in
+    place (see the ``--attic`` option of :ref:`bob dev <manpage-dev>`). All
+    attic directories that are known to Bob are removed, unless their SCM has
+    been modified. Add ``-f`` to remove modified attic directories too.
 
 ``--shared``
     Delete packages from shared location.
@@ -86,7 +90,8 @@ Options
     even more disk space.
 
 ``--dry-run``
-    Don't delete, just print what would be deleted.
+    Don't delete, just print what would be deleted. Each directory is printed
+    on a separate line, prefixed by ``rm``.
 
 ``-f, --force``
     Remove source workspaces that have unsaved changes in their SCM(s).
@@ -104,14 +109,7 @@ Options
        are actually deleted. While Bob can check SCMs that it knows it cannot
        detect all modifications, e.g. changes to extracted tar files.
 
-``--sandbox``
-    Enable partial sandboxing.
-
-``--slim-sandbox``
-    Enable slim sandboxing.
-
-``--strict-sandbox``
-    Enable strict sandboxing.
+.. include:: std-opt-sandbox-mode.rst
 
 ``--used``
     If a package is still used by a project on the machine it is not deleted by
@@ -120,5 +118,7 @@ Options
     rebuilds/downloads of packages in the affected projects.
 
 ``-v, --verbose``
-    Print what is done.
+    Print what is done. The deleted directories are printed and the status of
+    the checked SCMs is shown (see :ref:`bob status <manpage-bob-status>` for
+    the meaning of the status flags).
 

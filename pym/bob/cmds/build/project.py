@@ -22,32 +22,32 @@ def doProject(argv, bobRoot):
             return arg
         raise argparse.ArgumentTypeError("{} invalid.".format(arg))
 
-    parser = argparse.ArgumentParser(prog="bob project", description='Generate Project Files')
-    parser.add_argument('projectGenerator', nargs='?', help="Generator to use.")
+    parser = argparse.ArgumentParser(prog="bob project", description='Generate IDE project files')
+    parser.add_argument('projectGenerator', nargs='?', help="Generator to use")
     parser.add_argument('package', nargs='?', help="Sub-package that is the root of the project")
     parser.add_argument('args', nargs=argparse.REMAINDER,
                         help="Arguments for project generator")
 
-    parser.add_argument('--list', default=False, action='store_true', help="List available Generators")
+    parser.add_argument('--list', default=False, action='store_true', help="List available generators")
     parser.add_argument('-D', default=[], action='append', dest="defines",
-        help="Override default environment variable")
+        help="Override default environment variable (may be specified multiple times)")
     parser.add_argument('-c', dest="configFile", default=[], action='append',
-        help="Use config File")
+        help="Use additional user configuration file (may be specified multiple times)")
     parser.add_argument('-e', dest="white_list", default=[], action='append', metavar="NAME",
-        help="Preserve environment variable")
+        help="Preserve environment variable (may be specified multiple times)")
     parser.add_argument('-E', dest="preserve_env", default=False, action='store_true',
         help="Preserve whole environment")
     parser.add_argument('--download', metavar="MODE", default="no",
-        help="Download from binary archive (yes, no, deps, packages=<regular expression>)",
+        help="Download from binary archive (yes, no (default), deps, packages=<regex>)",
         type=_downloadArg)
     parser.add_argument('--resume', default=False, action='store_true',
         help="Resume build where it was previously interrupted")
     parser.add_argument('-n', dest="execute_prebuild", default=True, action='store_false',
-        help="Do not build (bob dev) before generate project Files. RunTargets may not work")
+        help="Do not build (bob dev) before generating project files. Run targets may not work")
     parser.add_argument('-b', dest="execute_buildonly", default=False, action='store_true',
-        help="Do build only (bob dev -b) before generate project Files. No checkout")
+        help="Only build (bob dev -b) before generating project files. No checkout")
     parser.add_argument('-j', '--jobs', default=None, type=int, nargs='?', const=...,
-        help="Specifies  the  number of jobs to run simultaneously.")
+        help="Specifies the number of jobs to run simultaneously (number of processors if JOBS is omitted)")
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--sandbox', action='store_const', const="yes", default="no",
         help="Enable partial sandboxing")
@@ -58,7 +58,7 @@ def doProject(argv, bobRoot):
     group.add_argument('--strict-sandbox', action='store_const', const="strict", dest='sandbox',
         help="Enable strict sandboxing")
     group.add_argument('--no-sandbox', action='store_const', const="no", dest='sandbox',
-        help="Disable sandboxing")
+        help="Disable sandboxing (default)")
     args = parser.parse_args(argv)
 
     defines = processDefines(args.defines)
