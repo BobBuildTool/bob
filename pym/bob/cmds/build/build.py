@@ -143,9 +143,10 @@ def commonBuildDevelop(parser, argv, bobRoot, develop):
         help="Force execution of all build steps")
     parser.add_argument('-n', '--no-deps', default=None, action='store_true',
         help="Don't build dependencies")
-    parser.add_argument('-p', '--with-provided', dest='build_provided', default=None, action='store_true',
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('-p', '--with-provided', dest='build_provided', default=None, action='store_true',
         help="Build provided dependencies")
-    parser.add_argument('--without-provided', dest='build_provided', default=None, action='store_false',
+    group.add_argument('--without-provided', dest='build_provided', action='store_false',
         help="Build without provided dependencies")
 
     group = parser.add_mutually_exclusive_group()

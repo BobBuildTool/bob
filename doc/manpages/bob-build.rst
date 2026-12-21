@@ -16,7 +16,7 @@ Synopsis
 ::
 
     bob build [-h, --help] [--destination DEST] [-j, --jobs [JOBS]] [-k, --keep-going] [-f, --force]
-              [-n, --no-deps] [-p, --with-provided] [--without-provided]
+              [-n, --no-deps] [-p, --with-provided | --without-provided]
               [-A, --no-audit | --audit]
               [-b, --build-only | -B, --checkout-only | --normal]
               [--clean | --incremental] [--always-checkout RE] [--resume]
