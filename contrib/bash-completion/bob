@@ -75,9 +75,9 @@ __bob_complete_subcommand()
    fi
 }
 
-__bob_commands="build dev clean graph help init jenkins ls project status \
-                query-scm query-recipe query-path query-meta show layers \
-                ls-recipes"
+__bob_commands="archive build dev clean graph help init jenkins ls project \
+                status query-scm query-recipe query-path query-meta show \
+                layers ls-recipes"
 
 # Complete a Bob path
 #
@@ -156,6 +156,37 @@ __bob_complete_path()
             ;;
       esac
    fi
+}
+
+__bob_archive_scan()
+{
+   __bob_complete_words "-h --help -v --verbose -f --fail"
+}
+
+__bob_archive_clean()
+{
+   case "$cur" in
+      -*)
+         __bob_complete_words "-h --help --dry-run -n -v --verbose -f --fail"
+         ;;
+   esac
+}
+
+__bob_archive_find()
+{
+   case "$cur" in
+      -*)
+         __bob_complete_words "-h --help -n -v --verbose -f --fail"
+         ;;
+   esac
+}
+
+__bob_archive()
+{
+   # The backend names (-b) are defined by the user configuration. Nothing
+   # to complete there.
+   __bob_complete_subcommand "scan clean find" "archive" \
+      "-h --help -l --local -a --all -b --backend" "-b --backend"
 }
 
 __bob_clean()
