@@ -44,12 +44,12 @@ __bob_complete_subcommand()
 {
    local c command
 
-   while [[ $parse_pos -lt $COMP_CWORD ]] ; do
-      c="${COMP_WORDS[parse_pos]}"
+   while [[ $parse_pos -lt $cword ]] ; do
+      c="${words[parse_pos]}"
       : $((parse_pos++))
       case "$c" in
          -*)
-            if [[ " ${4-} " == *" $c "* && $parse_pos -lt $COMP_CWORD ]] ; then
+            if [[ " ${4-} " == *" $c "* && $parse_pos -lt $cword ]] ; then
                : $((parse_pos++))
             fi
             ;;
@@ -318,8 +318,8 @@ __bob_jenkins_export()
 {
    local c jenkins dir
 
-   while [[ $parse_pos -lt $COMP_CWORD ]] ; do
-      c="${COMP_WORDS[parse_pos]}"
+   while [[ $parse_pos -lt $cword ]] ; do
+      c="${words[parse_pos]}"
       : $((parse_pos++))
       case "$c" in
          -*) ;;
@@ -468,8 +468,8 @@ __bob_project()
 {
    local i c command completion_func
 
-   while [[ $parse_pos -lt $COMP_CWORD ]] ; do
-      c="${COMP_WORDS[parse_pos]}"
+   while [[ $parse_pos -lt $cword ]] ; do
+      c="${words[parse_pos]}"
       : $((parse_pos++))
       case "$c" in
          -D | -c | -e | --download | -j | --jobs)
@@ -631,13 +631,13 @@ __bob_subcommands()
    local i c command completion_func
    declare -a chroot
 
-   while [[ $parse_pos -lt $COMP_CWORD ]] ; do
-      c="${COMP_WORDS[parse_pos]}"
+   while [[ $parse_pos -lt $cword ]] ; do
+      c="${words[parse_pos]}"
       : $((parse_pos++))
       case "$c" in
          -C | --directory)
-            if [[ $parse_pos -lt $COMP_CWORD ]] ; then
-               chroot+=( "${COMP_WORDS[parse_pos]}" )
+            if [[ $parse_pos -lt $cword ]] ; then
+               chroot+=( "${words[parse_pos]}" )
                : $((parse_pos++))
             fi
             ;;
@@ -645,7 +645,7 @@ __bob_subcommands()
             chroot+=( "${c:2}" )
             ;;
          --query | --debug | --color)
-            if [[ $parse_pos -lt $COMP_CWORD ]] ; then
+            if [[ $parse_pos -lt $cword ]] ; then
                : $((parse_pos++))
             fi
             ;;
@@ -689,7 +689,7 @@ __bob()
 {
     local parse_pos=1 bob="$1" cur="$2" prev="$3"
     local sandbox=""
-    local words=( "${COMP_WORDS[@]}" )
+    local words=( "${COMP_WORDS[@]}" ) cword=$COMP_CWORD
 
    __bob_subcommands "$__bob_commands"
 }
@@ -697,10 +697,10 @@ else
 # Top level completion function for bash.
 __bob()
 {
-    local parse_pos=1 bob="$1" cur prev words
+    local parse_pos=1 bob="$1" cur prev words cword
     local sandbox=""
 
-   _get_comp_words_by_ref -n ':=' cur prev words
+   _get_comp_words_by_ref -n ':=' cur prev words cword
 
    __bob_subcommands "$__bob_commands"
 
