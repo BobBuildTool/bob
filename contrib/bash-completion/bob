@@ -191,7 +191,9 @@ __bob_archive()
 
 __bob_clean()
 {
-   __bob_complete_words "--attic -c -D --develop --dry-run -h --help --release -s --src -v --verbose"
+   __bob_complete_words "--all-unused --attic -c -D --develop --dry-run -f --force
+      -h --help --release --shared -s --src --used -v --verbose --sandbox
+      --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox"
 }
 
 __bob_cook()
