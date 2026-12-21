@@ -227,7 +227,7 @@ def bob(bobRoot = None):
         parser.add_argument('--version', dest='version', action='store_true', help="Show version")
         parser.add_argument('--debug',   dest='debug', help="Enable debug modes (audit,pkgck,ngd,prof)")
         parser.add_argument('-i', dest='ignore_commandCfg', default=False, action='store_true',
-                help="Use bob's default argument settings and do not use commands section of the userconfig.")
+                help="Use bob's default argument settings and ignore the 'commands' section of the user configuration")
         parser.add_argument('--color', dest='color_mode',
                 help="Color mode of console output (default: auto)",
                 choices=['never', 'always', 'auto'])

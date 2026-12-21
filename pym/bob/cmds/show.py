@@ -71,7 +71,7 @@ def doShow(argv, bobRoot):
     ex.add_argument('--indent', type=int, default=4,
         help="Number of spaces to indent (default: 4)")
     ex.add_argument('--no-indent', action='store_const', const=None,
-        dest='indent', help="No indent. Compact format.")
+        dest='indent', help="No indent. Compact format")
     group.add_argument('--format', choices=['yaml', 'json', 'flat', 'diff'],
         default="yaml", help="Output format")
     group.add_argument('-f', dest='field', action='append',
