@@ -136,9 +136,9 @@ def commonBuildDevelop(parser, argv, bobRoot, develop):
     parser.add_argument('--destination', metavar="DEST", default=None,
         help="Destination of build result (will be overwritten!)")
     parser.add_argument('-j', '--jobs', default=None, type=int, nargs='?', const=...,
-        help="Specifies  the  number of jobs to run simultaneously.")
+        help="Specifies the number of jobs to run simultaneously (number of processors if JOBS is omitted)")
     parser.add_argument('-k', '--keep-going', default=None, action='store_true',
-        help="Continue  as much as possible after an error.")
+        help="Continue as much as possible after an error")
     parser.add_argument('-f', '--force', default=None, action='store_true',
         help="Force execution of all build steps")
     parser.add_argument('-n', '--no-deps', default=None, action='store_true',
@@ -181,15 +181,15 @@ def commonBuildDevelop(parser, argv, bobRoot, develop):
     parser.add_argument('-v', '--verbose', default=0, action='count',
         help="Increase verbosity (may be specified multiple times)")
     parser.add_argument('--no-logfiles', default=None, action='store_true',
-        help="Disable logFile generation.")
+        help="Disable log file generation")
     parser.add_argument('-D', metavar="VAR=VALUE", default=[], action='append', dest="defines",
         help="Override default or set environment variable <VAR> with value <VALUE>")
     parser.add_argument('-c', dest="configFile", default=[], action='append',
-        help="Use config File")
+        help="Use additional user configuration file (may be specified multiple times)")
     parser.add_argument('-lc', dest="layerConfig", default=[], action='append',
-        help="Additional layer config")
+        help="Use additional layer configuration file (may be specified multiple times)")
     parser.add_argument('-e', dest="white_list", default=[], action='append', metavar="NAME",
-        help="Preserve environment variable")
+        help="Preserve environment variable (may be specified multiple times)")
     parser.add_argument('-E', dest="preserve_env", default=False, action='store_true',
         help="Preserve whole environment")
     parser.add_argument('-M', metavar="VAR=VALUE", default=[], action='append', dest="meta",
@@ -202,7 +202,7 @@ def commonBuildDevelop(parser, argv, bobRoot, develop):
     group.add_argument('--no-link-deps', help="Do not add linked dependencies to workspace paths",
         dest='link_deps', action='store_false')
     parser.add_argument('--download', metavar="MODE", default=None,
-        help="Download from binary archive (yes, no, deps, forced, forced-deps, forced-fallback, packages=<packages>)",
+        help="Download from binary archive (yes, no, deps, forced, forced-deps, forced-fallback, packages=<regex>)",
         type=_downloadArgument)
     parser.add_argument('--download-layer', metavar="MODE", action='append', default=[],
         help="Download from binary archive for layer recipes (yes=<layer>, no=<layer>, forced=<layer>)",
@@ -232,17 +232,17 @@ def commonBuildDevelop(parser, argv, bobRoot, develop):
         help="Disable sandboxing")
 
     parser.add_argument('--clean-checkout', action='store_true', default=None, dest='clean_checkout',
-        help="Do a clean checkout if SCM state is dirty.")
+        help="Do a clean checkout if SCM state is dirty")
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--check-deps', action='store_true', default=None, dest='check_deps',
-        help="Fail if a step outside a sandbox modifies the workspaces of its dependencies.")
+        help="Fail if a step outside a sandbox modifies the workspaces of its dependencies")
     group.add_argument('--no-check-deps', action='store_false', dest='check_deps',
-        help="Do not check if steps modify the workspaces of their dependencies.")
+        help="Do not check if steps modify the workspaces of their dependencies")
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--attic', action='store_true', default=None,
-        help="Move scm to attic if inline switch is not possible (default).")
+        help="Move SCM to attic if inline switch is not possible (default)")
     group.add_argument('--no-attic', action='store_false', default=None, dest='attic',
-        help="Do not move to attic, instead fail the build.")
+        help="Do not move SCM to attic, instead fail the build")
     args = parser.parse_args(argv)
 
     defines = processDefines(args.defines)
