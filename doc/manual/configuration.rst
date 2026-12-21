@@ -403,7 +403,7 @@ extended by plugins. The following syntax is supported:
   be escaped by a backslash or double/single quotes.
 * Quoting
     * ``"..."``: Double quotes begin a new substitution context that runs until
-      the matching closing double quote. All substituions are still recognized.
+      the matching closing double quote. All substitutions are still recognized.
     * ``'...'``: Enclosing characters in single quotes preserves the literal
       value of each character within the quotes.  A single quote may not occur
       between single quotes, even when preceded by a backslash.
@@ -434,14 +434,14 @@ The following built in string functions are supported:
   each condition as boolean.  Return ``false`` when all conditions are false, otherwise
   ``true``.
 * ``$(and,condition1,condition2,...)``: Expand each condition and the interpret
-  each condition as booelan. Return ``true`` when all conditions are true,
+  each condition as boolean. Return ``true`` when all conditions are true,
   otherwise ``false``.
 * ``$(strip,text)``: Remove leading and trailing whitespaces from the expansion
   of ``text``.
-* ``$(subst,from,to,text)``: Replace every occurence of ``from`` with ``to`` in
+* ``$(subst,from,to,text)``: Replace every occurrence of ``from`` with ``to`` in
   ``text``.
 * ``$(get-tool-env,tool,var[,default])``: Return the environment variable ``var``
-  defined by tool ``tool``. The substition will fail if the variable is
+  defined by tool ``tool``. The substitution will fail if the variable is
   undefined in the tools :ref:`configuration-recipes-provideTools` environment
   definition unless the optional ``default`` is given, which is then used
   instead.
@@ -484,7 +484,7 @@ IfExpression
   is an expression in infix notation that is using the same
   :ref:`bobpaths_string_literals` and :ref:`bobpaths_string_function_calls` as
   available for :ref:`manpage-bobpaths`. If the expression is a simple string
-  it's value is interpreted as defined above for plain strings. More complex
+  its value is interpreted as defined above for plain strings. More complex
   expressions are always of boolean type.  Example::
 
      if: !expr |
@@ -1088,7 +1088,7 @@ therefore do not use their plugin if they are nested into an SCM that does not
 use a plugin (e.g. cvs, import, url or an SCM with ``patches``).
 
 By using ``if`` you can selectively enable or disable a particular SCM using
-either a string or a expression. In case a string is given to the ``if``-keyword
+either a string or an expression. In case a string is given to the ``if``-keyword
 it is substituted according to :ref:`configuration-principle-subst` and the final
 string is interpreted as a boolean value (everything except the empty string, ``0``
 and ``false`` is considered true). In case you're using the expression syntax you
@@ -1284,7 +1284,7 @@ git
    |                            | ``repo``                                                                      |
    |                            |     Local storage path. (String)                                              |
    |                            | ``optional``                                                                  |
-   |                            |    Marks the reference as optional if true. Otherwise a error is raised if    |
+   |                            |    Marks the reference as optional if true. Otherwise an error is raised if   |
    |                            |    the local reference repo didn't exist.: (Boolean, optional, default:       |
    |                            |    ``True``)                                                                  |
    |                            |                                                                               |
@@ -1305,7 +1305,7 @@ git
    .. note:: The default branch of the remote repository is not used. Bob will
       always checkout "master" unless ``branch``, ``tag`` or ``commit`` is given.
 
-   If neiter a commit, nor a tag is specified, Bob will try to track the
+   If neither a commit, nor a tag is specified, Bob will try to track the
    upstream branch with fast forward merges. This implies that updates will
    fail if the upstream repository has been rebased or there are local
    conflicting changes or commits. Set the ``rebase`` property to ``True`` to
@@ -1366,7 +1366,7 @@ git
            optional: False
 
    in your default.yaml to use the local mirror. Note: The `url` parameter must
-   match for every repo in the recipes. Use regex pattern to achive this.
+   match for every repo in the recipes. Use regex pattern to achieve this.
 
    By default submodules will not be cloned. Set the ``submodules`` property to
    true to populate them automatically. You can also set it to a list of paths
@@ -1565,7 +1565,7 @@ url
 
    If the file is extracted, the original file will be kept next to the
    ``workspace`` to keep the directory clean. If the
-   :ref:`policies-urlScmSeparateDownload` policy is on the old behavour, the
+   :ref:`policies-urlScmSeparateDownload` policy is on the old behaviour, the
    downloaded file will still be in put the workspace, though.
 
    .. note::
@@ -2445,7 +2445,7 @@ variables that are picked up by the depending recipe. In contrast to
 ``provideVars`` the variables defined here are only consumed if the sandbox is
 actually used (i.e. the parent recipe defined ``sandbox`` in the ``use``
 section and the user builds with ``--sandbox``). In this case the variables
-defined here have a higher precedence that the ones defined in ``provideVars``.
+defined here have a higher precedence than the ones defined in ``provideVars``.
 
 The definition of an ``environment`` variable can optionally be guarded by an
 ``if`` condition.  Only if the ``if`` property evaluates to true, the variable
@@ -2844,7 +2844,7 @@ layersWhitelist
 
 Type: List of strings
 
-Whitelist of envrionment variables for layers update (:ref:`manpage-layers`).
+Whitelist of environment variables for layers update (:ref:`manpage-layers`).
 Each key in the list names an environment variable that is passed-through to
 the tool (e.g. git) that updates layers. A typical use case is
 ``SSH_AGENT_PID`` and ``SSH_AUTH_SOCK`` to allow authentication even with
@@ -2870,7 +2870,7 @@ recipes. For a detailed description of plugins see :ref:`extending-plugins`.
 policies
 ~~~~~~~~
 
-Type: Dictionaly (Policy name -> Bool)
+Type: Dictionary (Policy name -> Bool)
 
 The policies section allows to individually set policies to their old
 (disabled) or new (enabled) behaviour. See :ref:`policies-defined` for a list
@@ -2974,7 +2974,7 @@ found::
         - overrides
         - /path/to/some/file
 
-Required include files have a lower precedence that optional include files.
+Required include files have a lower precedence than optional include files.
 
 .. _configuration-config-alias:
 
@@ -3090,7 +3090,7 @@ failing upload will fail the whole build.
 
 .. note::
    The uploaded artifacts can be managed by :ref:`manpage-archive`. It might be
-   wise to use different repositories for release builds and for continous
+   wise to use different repositories for release builds and for continuous
    builds to keep them separated.
 
 Example::
@@ -3268,7 +3268,7 @@ Supported arguments and their type:
 =============== ===================================================================
 Key             Type
 =============== ===================================================================
-options         Dictonary of String key value pairs
+options         Dictionary of String key value pairs
 type            "d3" or "dot"
 max_depth       Integer
 =============== ===================================================================
@@ -3536,7 +3536,7 @@ are applied after string substitution. The general syntax looks like the followi
 
 The ``scmOverrides`` key takes a list of one or more override specifications.
 You can select overrides using an ``if`` expression. If ``if`` condition evaluates to true,
-the override is first matched via pattens that are in the ``match`` section.
+the override is first matched via patterns that are in the ``match`` section.
 All entries under ``match`` must be matching for the override to apply. The
 right side of a match entry can use shell globbing patterns.
 
