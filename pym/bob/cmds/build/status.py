@@ -230,10 +230,10 @@ class Printer:
 
 def doStatus(argv, bobRoot):
     parser = argparse.ArgumentParser(prog="bob status", description='Show SCM status')
-    parser.add_argument('packages', nargs='*', help="(Sub-)packages")
+    parser.add_argument('packages', nargs='*', help="(Sub-)packages to query (default: all workspaces)")
 
     group = parser.add_mutually_exclusive_group()
-    group.add_argument('--develop', action='store_true',  dest='develop', help="Use developer mode", default=True)
+    group.add_argument('--develop', action='store_true',  dest='develop', help="Use developer mode (default)", default=True)
     group.add_argument('--release', action='store_false', dest='develop', help="Use release mode")
 
     parser.add_argument('--attic', action='store_true',
