@@ -14,20 +14,21 @@ def processDefines(defs):
 def addStandardArgs(parser, sandboxDefault=False):
     """Add the -D/-c/sandbox arguments common to most Bob sub-commands"""
     parser.add_argument('-D', default=[], action='append', dest="defines",
-        help="Override default environment variable")
+        help="Override default environment variable (may be specified multiple times)")
     parser.add_argument('-c', dest="configFile", default=[], action='append',
-        help="Use config File")
+        help="Use additional user configuration file (may be specified multiple times)")
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--sandbox', action='store_true', default=sandboxDefault,
-        help="Enable sandboxing")
+        help="Assume partial sandboxing (use sandbox images)")
     group.add_argument('--slim-sandbox', action='store_false', dest='sandbox',
-        help="Enable slim sandboxing")
+        help="Assume slim sandboxing (ignore sandbox images)")
     group.add_argument('--dev-sandbox', action='store_true', dest='sandbox',
-        help="Enable development sandboxing")
+        help="Assume development sandboxing (use sandbox images)")
     group.add_argument('--strict-sandbox', action='store_true', dest='sandbox',
-        help="Enable strict sandboxing")
+        help="Assume strict sandboxing (use sandbox images)")
     group.add_argument('--no-sandbox', action='store_false', dest='sandbox',
-        help="Disable sandboxing")
+        help="Assume no sandboxing (ignore sandbox images{})".format(
+            ", default" if sandboxDefault is False else ""))
 
 
 def dumpYaml(doc, indent):
