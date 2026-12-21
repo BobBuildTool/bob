@@ -505,7 +505,7 @@ __bob_query_recipe()
 
 __bob_status()
 {
-  __bob_complete_path "--attic --develop --recursive --no-sandbox --release --sandbox --show-clean --show-overrides --verbose -D -c -r -v"
+  __bob_complete_path "--attic --develop --recursive --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --release --sandbox --show-clean --show-overrides --verbose -D -c -r -v"
 }
 
 __bob_layers_status()
