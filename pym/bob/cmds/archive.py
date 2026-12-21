@@ -426,7 +426,7 @@ def doArchiveScan(parents_args, argv):
     parser.add_argument("-v", "--verbose", action='store_true',
         help="Verbose operation")
     parser.add_argument("-f", "--fail", action='store_true',
-        help="Return a non-zero error code in case of errors")
+        help="Return a non-zero exit code if no artifact was found")
     args = parser.parse_args(argv)
 
     archivers = getArchivers(parents_args)
@@ -451,7 +451,7 @@ def doArchiveClean(parents_args, argv):
     parser.add_argument("-v", "--verbose", action='store_true',
         help="Verbose operation")
     parser.add_argument("-f", "--fail", action='store_true',
-        help="Return a non-zero error code in case of errors")
+        help="Return a non-zero exit code if no artifact was found")
     args = parser.parse_args(argv)
 
     archivers = getArchivers(parents_args)
@@ -499,7 +499,7 @@ def doArchiveFind(parents_args, argv):
     parser.add_argument("-v", "--verbose", action='store_true',
         help="Verbose operation")
     parser.add_argument("-f", "--fail", action='store_true',
-        help="Return a non-zero error code in case of errors")
+        help="Return a non-zero exit code if no artifact was found")
     args = parser.parse_args(argv)
 
     archivers = getArchivers(parents_args)
@@ -529,19 +529,19 @@ def doArchive(argv, bobRoot):
         [ "{:8} {}".format(c, d[1]) for (c, d) in availableArchiveCmds.items() ]))
     parser = argparse.ArgumentParser(prog="bob archive",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        description="""Manage binary artifacts archive. The following subcommands are available:
+        description="""Manage binary artifact archives. The following subcommands are available:
 
   bob archive {}
 """.format(subHelp))
     arg_group = parser.add_mutually_exclusive_group(required=False)
     arg_group.add_argument("-l", "--local", action='store_true',
-                        help="ignore the archive configuration and work on the current directory")
+                        help="Ignore the archive configuration and work on the current directory")
     arg_group.add_argument("-a", "--all", action='store_true',
-                        help="execute the command on all suitable archives in the user configuration")
+                        help="Execute the command on all suitable archives in the user configuration")
     arg_group.add_argument("-b", "--backend", type=str, metavar="name", action='append',
-                        help="execute the command on the archive backend provided. the name corresponds "
-                             "to the archive name from the user configuration. multiple backends may be"
-                             "provided")
+                        help="Execute the command on the given archive backend. The name corresponds "
+                             "to the archive name from the user configuration. May be "
+                             "specified multiple times.")
     parser.add_argument('subcommand', help="Subcommand")
     parser.add_argument('args', nargs=argparse.REMAINDER,
                         help="Arguments for subcommand")
