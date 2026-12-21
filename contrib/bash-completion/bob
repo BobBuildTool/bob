@@ -428,7 +428,7 @@ __bob_jenkins_set_options()
          ;;
       *)
          case "$prev" in
-            --add-root)
+            --add-root|--del-root)
                __bob_complete_path
                ;;
             --host-platform)
