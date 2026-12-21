@@ -195,9 +195,10 @@ def commonBuildDevelop(parser, argv, bobRoot, develop):
         help="Add meta variable <VAR> to audit trail")
     parser.add_argument('--upload', default=None, action='store_true',
         help="Upload to binary archive")
-    parser.add_argument('--link-deps', default=None, help="Add linked dependencies to workspace paths",
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--link-deps', default=None, help="Add linked dependencies to workspace paths",
         dest='link_deps', action='store_true')
-    parser.add_argument('--no-link-deps', default=None, help="Do not add linked dependencies to workspace paths",
+    group.add_argument('--no-link-deps', help="Do not add linked dependencies to workspace paths",
         dest='link_deps', action='store_false')
     parser.add_argument('--download', metavar="MODE", default=None,
         help="Download from binary archive (yes, no, deps, forced, forced-deps, forced-fallback, packages=<packages>)",
