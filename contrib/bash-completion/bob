@@ -29,9 +29,55 @@ __bob_complete_dir()
                  compgen -d -P "$2" -S / -- "$1" ) )
 }
 
-__bob_commands="build dev clean graph help init jenkins ls project status \
-                query-scm query-recipe query-path query-meta show layers \
-                ls-recipes"
+# Complete the sub-commands of a command and the options of the command itself.
+# The completion of the sub-command is delegated to a function that is named
+# after the command and sub-command, e.g. "__bob_jenkins_add". Arguments of
+# command options are completed by the "__bob_<command>_optarg" function, if
+# it exists.
+#
+# Arguments:
+# 1: List of sub-commands
+# 2: Name of the command
+# 3: List of options of the command
+# 4: List of options of the command that take an argument (optional)
+__bob_complete_subcommand()
+{
+   local c command
+
+   while [[ $parse_pos -lt $cword ]] ; do
+      c="${words[parse_pos]}"
+      : $((parse_pos++))
+      case "$c" in
+         -*)
+            if [[ " ${4-} " == *" $c "* && $parse_pos -lt $cword ]] ; then
+               : $((parse_pos++))
+            fi
+            ;;
+         *) command="$c" ; break ;;
+      esac
+   done
+
+   if [[ -n "$command" ]] ; then
+      local completion_func="__bob_${2}_${command//-/_}"
+      declare -f $completion_func >/dev/null && $completion_func
+   elif [[ -n "${4-}" && " $4 " == *" $prev "* ]] ; then
+      local completion_func="__bob_${2}_optarg"
+      declare -f $completion_func >/dev/null && $completion_func
+   else
+      case "$cur" in
+         -*)
+            __bob_complete_words "$3"
+            ;;
+         *)
+            __bob_complete_words "$1"
+            ;;
+      esac
+   fi
+}
+
+__bob_commands="archive build dev clean graph help init jenkins ls project \
+                status query-scm query-recipe query-path query-meta show \
+                layers ls-recipes"
 
 # Complete a Bob path
 #
@@ -46,6 +92,11 @@ __bob_commands="build dev clean graph help init jenkins ls project status \
 #
 # BUG: "compgen" does not produce correctly escaped strings. This breaks file
 # names with spaces. :'(
+#
+# Arguments:
+# 1: List of options of the command (optional)
+# 2: List of options that take an argument which cannot be completed. The
+#    "-D" option is always included. (optional)
 __bob_complete_path()
 {
    local h i prefix result
@@ -93,10 +144,12 @@ __bob_complete_path()
       do
          COMPREPLY+=( "${i%.yaml }" )
 	  done
+   elif [[ -n $prev && " -D ${2-} " == *" $prev "* ]] ; then
+      COMPREPLY=( )
    else
       case "$cur" in
          -*)
-            __bob_complete_words "-h --help $1"
+            __bob_complete_words "-h --help ${1-}"
             ;;
          *)
             if [[ $cur == */* ]] ; then
@@ -112,9 +165,48 @@ __bob_complete_path()
    fi
 }
 
+__bob_archive_scan()
+{
+   __bob_complete_words "-h --help -v --verbose -f --fail"
+}
+
+__bob_archive_clean()
+{
+   case "$cur" in
+      -*)
+         __bob_complete_words "-h --help --dry-run -n -v --verbose -f --fail"
+         ;;
+   esac
+}
+
+__bob_archive_find()
+{
+   case "$cur" in
+      -*)
+         __bob_complete_words "-h --help -n -v --verbose -f --fail"
+         ;;
+   esac
+}
+
+__bob_archive()
+{
+   # The backend names (-b) are defined by the user configuration. Nothing
+   # to complete there.
+   __bob_complete_subcommand "scan clean find" "archive" \
+      "-h --help -l --local -a --all -b --backend" "-b --backend"
+}
+
 __bob_clean()
 {
-   __bob_complete_words "--attic -c -D --develop --dry-run -h --help --release -s --src -v --verbose"
+   if [[ $prev = "-c" || $cur = -c?* ]] ; then
+      __bob_complete_path
+   elif [[ $prev = "-D" ]] ; then
+      COMPREPLY=( )
+   else
+      __bob_complete_words "--all-unused --attic -c -D --develop --dry-run -f
+         --force -h --help --release --shared -s --src --used -v --verbose
+         --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox"
+   fi
 }
 
 __bob_cook()
@@ -128,7 +220,8 @@ __bob_cook()
    elif [[ "$prev" = "--always-checkout" ]] ; then
       COMPREPLY=( )
    else
-      __bob_complete_path "--destination -j --jobs -k --keep-going -f --force -n --no-deps -p --with-provided --without-provided -A --no-audit --audit -b --build-only -B --checkout-only --normal --clean --incremental --always-checkout --resume -q --quiet -v --verbose --no-logfiles -D -c -e -E -M --upload --link-deps --no-link-deps --download --download-layer --shared --no-shared --install --no-install --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --clean-checkout --check-deps --no-check-deps --attic --no-attic"
+      __bob_complete_path "--destination -j --jobs -k --keep-going -f --force -n --no-deps -p --with-provided --without-provided -A --no-audit --audit -b --build-only -B --checkout-only --normal --clean --incremental --always-checkout --resume -q --quiet -v --verbose --no-logfiles -D -c -lc -e -E -M --upload --link-deps --no-link-deps --download --download-layer --shared --no-shared --install --no-install --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --clean-checkout --check-deps --no-check-deps --attic --no-attic" \
+         "-j --jobs -e -M"
    fi
 }
 
@@ -148,19 +241,29 @@ __bob_graph()
 {
    if [[ "$prev" = "-t" || "$prev" = "--type" ]] ; then
          __bob_complete_words "d3 dot"
+   elif [[ "$prev" = "--destination" ]] ; then
+      __bob_complete_dir "$cur"
    else
-      __bob_complete_path "-c -D -e --exclude -f --filename -H --highlight -n --max-depth -t --type -o --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox"
+      __bob_complete_path "-c -D --destination -e --exclude -f --filename -H --highlight -n --max-depth -t --type -o --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox" \
+         "-e --exclude -f --filename -H --highlight -n --max-depth -o"
    fi
 }
 
 __bob_help()
 {
-    __bob_complete_words "$__bob_commands"
+   case "$cur" in
+      -*)
+         __bob_complete_words "-h --help -a --all"
+         ;;
+      *)
+         __bob_complete_words "$__bob_commands"
+         ;;
+   esac
 }
 
 __bob_ls()
 {
-   __bob_complete_path "-a --all -c -D -d --direct --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox -o --origin -p --prefixed -r --recursive --sandbox -u --unsorted"
+   __bob_complete_path "-a --all -A --alternates -c -D -d --direct --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox -o --origin -p --prefixed -r --recursive --sandbox -u --unsorted"
 }
 
 __bob_init()
@@ -175,13 +278,26 @@ __bob_init()
    esac
 }
 
+# Complete the extended options (-o) of "bob jenkins add/set-options".
+__bob_complete_jenkins_options()
+{
+   __bob_complete_words "artifacts.copy jobs.check-deps jobs.clean.post-build
+      jobs.gc.deps.artifacts jobs.gc.deps.builds jobs.gc.root.artifacts
+      jobs.gc.root.builds jobs.isolate jobs.policy jobs.update
+      scm.always-checkout scm.git.shallow scm.git.timeout scm.ignore-hooks
+      scm.poll shared.dir shared.quota" "" "="
+   if [[ audit.meta. == "$cur"* ]] ; then
+      COMPREPLY+=( "audit.meta." )
+   fi
+}
+
 __bob_jenkins_add()
 {
    sandbox="--sandbox"
 
    case "$cur" in
       -*)
-         __bob_complete_words "--clean --credentials --download --help --host-platform --keep --longdescription --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --nodes --prefix --root --shortdescription --upload --windows -D -h -n -o -p -r -w"
+         __bob_complete_words "--clean --credentials --download --help --host-platform --incremental --keep --longdescription --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --nodes --prefix --root --shortdescription --upload --windows -D -h -n -o -p -r -w"
          ;;
       *)
          case "$prev" in
@@ -192,7 +308,7 @@ __bob_jenkins_add()
                __bob_complete_words "linux msys win32"
                ;;
             -o)
-               __bob_complete_words "artifacts.copy jobs.isolate jobs.policy scm.git.shallow scm.git.timeout scm.ignore-hooks scm.poll shared.dir shared.quota" "" "="
+               __bob_complete_jenkins_options
                ;;
          esac
    esac
@@ -202,8 +318,8 @@ __bob_jenkins_export()
 {
    local c jenkins dir
 
-   while [[ $parse_pos -lt $COMP_CWORD ]] ; do
-      c="${COMP_WORDS[parse_pos]}"
+   while [[ $parse_pos -lt $cword ]] ; do
+      c="${words[parse_pos]}"
       : $((parse_pos++))
       case "$c" in
          -*) ;;
@@ -227,6 +343,18 @@ __bob_jenkins_export()
          elif [[ -z $dir ]] ; then
             __bob_complete_dir "$cur"
          fi
+         ;;
+   esac
+}
+
+__bob_jenkins_graph()
+{
+   case "$cur" in
+      -*)
+         __bob_complete_words "-h --help"
+         ;;
+      *)
+         __bob_complete_words "$($bob --color=never jenkins ls 2>/dev/null)"
          ;;
    esac
 }
@@ -306,7 +434,7 @@ __bob_jenkins_set_options()
          ;;
       *)
          case "$prev" in
-            --add-root)
+            --add-root|--del-root)
                __bob_complete_path
                ;;
             --host-platform)
@@ -316,7 +444,7 @@ __bob_jenkins_set_options()
                COMPREPLY=( )
                ;;
             -o)
-               __bob_complete_words "artifacts.copy jobs.isolate scm.git.shallow scm.git.timeout scm.ignore-hooks scm.poll shared.dir" "" "="
+               __bob_complete_jenkins_options
                ;;
             *)
                __bob_complete_words "$($bob --color=never jenkins ls 2>/dev/null)"
@@ -325,20 +453,26 @@ __bob_jenkins_set_options()
    esac
 }
 
+__bob_jenkins_optarg()
+{
+   # Only "-c" takes an argument. Let it complete config files.
+   __bob_complete_path
+}
+
 __bob_jenkins()
 {
-   __bob_subcommands "add export ls prune push rm set-url set-options" "jenkins"
+   __bob_complete_subcommand "add export graph ls prune push rm set-url set-options" "jenkins" "-c -h --help" "-c"
 }
 
 __bob_project()
 {
    local i c command completion_func
 
-   while [[ $parse_pos -lt $COMP_CWORD ]] ; do
-      c="${COMP_WORDS[parse_pos]}"
+   while [[ $parse_pos -lt $cword ]] ; do
+      c="${words[parse_pos]}"
       : $((parse_pos++))
       case "$c" in
-         -D | -c | -e | --download | -j)
+         -D | -c | -e | --download | -j | --jobs)
             : $((parse_pos++))
             ;;
          -*) ;;
@@ -349,9 +483,22 @@ __bob_project()
    if [[ "$prev" = "--download" ]] ; then
          __bob_complete_words "yes no deps"
    elif [[ -z "$command" ]] ; then
+      case "$prev" in
+         -c)
+            __bob_complete_path
+            return
+            ;;
+         -D | -e | -j | --jobs)
+            COMPREPLY=( )
+            return
+            ;;
+      esac
       case "$cur" in
+         -c?*)
+            __bob_complete_path
+            ;;
          -*)
-            __bob_complete_words "-b -c -D --download -E -e -j --list -n --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --resume --sandbox"
+            __bob_complete_words "-b -c -D --download -E -e -h --help -j --jobs --list -n --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --resume --sandbox"
             ;;
          *)
             __bob_complete_words "$($bob --color=never project --list 2>/dev/null)"
@@ -384,7 +531,7 @@ __bob_query_scm()
 
 __bob_query_path()
 {
-  __bob_complete_path "-f -D -c --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --develop --release"
+  __bob_complete_path "-f -q --fail -D -c --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --develop --release" "-f"
 }
 
 __bob_query_meta()
@@ -399,17 +546,32 @@ __bob_query_recipe()
 
 __bob_status()
 {
-  __bob_complete_path "--attic --develop --recursive --no-sandbox --release --sandbox --show-clean --show-overrides --verbose -D -c -r -v"
+  __bob_complete_path "--attic --develop --recursive --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --release --sandbox --show-clean --show-overrides --verbose -D -c -r -v"
+}
+
+# Complete the common options of the layers sub-commands
+#
+# Arguments:
+# 1: List of options of the sub-command
+__bob_layers_complete()
+{
+   if [[ $prev = "-lc" || $cur = -lc?* ]] ; then
+      __bob_complete_path
+   elif [[ $prev = "-D" ]] ; then
+      COMPREPLY=( )
+   else
+      __bob_complete_words "-h --help -D -lc $1"
+   fi
 }
 
 __bob_layers_status()
 {
-   __bob_complete_words "-D -v -lc --show-clean --show-overrides"
+   __bob_layers_complete "-v --verbose --show-clean --show-overrides"
 }
 
 __bob_layers_update()
 {
-   __bob_complete_words "-D -v -lc --attic --no-attic"
+   __bob_layers_complete "-v --verbose --attic --no-attic"
 }
 
 __bob_layers_ls()
@@ -419,13 +581,13 @@ __bob_layers_ls()
     elif [[ "$prev" = "--indent" ]] ; then
         COMPREPLY=( )
     else
-        __bob_complete_words "-D -lc --indent --no-indent --format"
+        __bob_layers_complete "--indent --no-indent --format"
     fi
 }
 
 __bob_layers()
 {
-  __bob_subcommands "status update ls" "layers"
+  __bob_complete_subcommand "status update ls" "layers" "-h --help"
 }
 
 __bob_show()
@@ -451,8 +613,17 @@ __bob_show()
 
 __bob_ls_recipes()
 {
-    __bob_complete_path "-c -D --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox
-        --all --used --orphaned --sources"
+    # Does not take any package argument. Only config files need special
+    # handling.
+    if [[ $prev = "-c" || $cur = -c?* ]] ; then
+        __bob_complete_path
+    elif [[ $prev = "-D" ]] ; then
+        COMPREPLY=( )
+    else
+        __bob_complete_words "-h --help -c -D --sandbox --no-sandbox
+            --slim-sandbox --dev-sandbox --strict-sandbox --all --used
+            --orphaned --sources"
+    fi
 }
 
 __bob_subcommands()
@@ -460,13 +631,13 @@ __bob_subcommands()
    local i c command completion_func
    declare -a chroot
 
-   while [[ $parse_pos -lt $COMP_CWORD ]] ; do
-      c="${COMP_WORDS[parse_pos]}"
+   while [[ $parse_pos -lt $cword ]] ; do
+      c="${words[parse_pos]}"
       : $((parse_pos++))
       case "$c" in
-         -C)
-            if [[ $parse_pos -lt $COMP_CWORD ]] ; then
-               chroot+=( "${COMP_WORDS[parse_pos]}" )
+         -C | --directory)
+            if [[ $parse_pos -lt $cword ]] ; then
+               chroot+=( "${words[parse_pos]}" )
                : $((parse_pos++))
             fi
             ;;
@@ -474,7 +645,7 @@ __bob_subcommands()
             chroot+=( "${c:2}" )
             ;;
          --query | --debug | --color)
-            if [[ $parse_pos -lt $COMP_CWORD ]] ; then
+            if [[ $parse_pos -lt $cword ]] ; then
                : $((parse_pos++))
             fi
             ;;
@@ -489,11 +660,11 @@ __bob_subcommands()
             __bob_complete_dir "${cur:2}" "-C"
             ;;
          -*)
-            __bob_complete_words "-h --help -i --version -C --query
-               --debug --color"
+            __bob_complete_words "-h --help -i --version -C --directory
+               --query --debug --color"
             ;;
          *)
-            if [[ $prev == "-C" ]] ; then
+            if [[ $prev == "-C" || $prev == "--directory" ]] ; then
                __bob_complete_dir "$cur"
             elif [[ $prev == "--query" ]] ; then
                __bob_complete_words "nullset nullglob nullfail"
@@ -507,7 +678,7 @@ __bob_subcommands()
             ;;
       esac
    else
-      local completion_func="__bob_${2-}${2+_}${command//-/_}"
+      local completion_func="__bob_${command//-/_}"
       declare -f $completion_func >/dev/null && $completion_func
    fi
 }
@@ -518,7 +689,7 @@ __bob()
 {
     local parse_pos=1 bob="$1" cur="$2" prev="$3"
     local sandbox=""
-    local words=( "${COMP_WORDS[@]}" )
+    local words=( "${COMP_WORDS[@]}" ) cword=$COMP_CWORD
 
    __bob_subcommands "$__bob_commands"
 }
@@ -526,10 +697,10 @@ else
 # Top level completion function for bash.
 __bob()
 {
-    local parse_pos=1 bob="$1" cur prev words
+    local parse_pos=1 bob="$1" cur prev words cword
     local sandbox=""
 
-   _get_comp_words_by_ref -n ':=' cur prev words
+   _get_comp_words_by_ref -n ':=' cur prev words cword
 
    __bob_subcommands "$__bob_commands"
 
