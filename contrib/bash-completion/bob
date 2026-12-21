@@ -92,6 +92,11 @@ __bob_commands="archive build dev clean graph help init jenkins ls project \
 #
 # BUG: "compgen" does not produce correctly escaped strings. This breaks file
 # names with spaces. :'(
+#
+# Arguments:
+# 1: List of options of the command (optional)
+# 2: List of options that take an argument which cannot be completed. The
+#    "-D" option is always included. (optional)
 __bob_complete_path()
 {
    local h i prefix result
@@ -139,10 +144,12 @@ __bob_complete_path()
       do
          COMPREPLY+=( "${i%.yaml }" )
 	  done
+   elif [[ -n $prev && " -D ${2-} " == *" $prev "* ]] ; then
+      COMPREPLY=( )
    else
       case "$cur" in
          -*)
-            __bob_complete_words "-h --help $1"
+            __bob_complete_words "-h --help ${1-}"
             ;;
          *)
             if [[ $cur == */* ]] ; then
@@ -207,7 +214,8 @@ __bob_cook()
    elif [[ "$prev" = "--always-checkout" ]] ; then
       COMPREPLY=( )
    else
-      __bob_complete_path "--destination -j --jobs -k --keep-going -f --force -n --no-deps -p --with-provided --without-provided -A --no-audit --audit -b --build-only -B --checkout-only --normal --clean --incremental --always-checkout --resume -q --quiet -v --verbose --no-logfiles -D -c -lc -e -E -M --upload --link-deps --no-link-deps --download --download-layer --shared --no-shared --install --no-install --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --clean-checkout --check-deps --no-check-deps --attic --no-attic"
+      __bob_complete_path "--destination -j --jobs -k --keep-going -f --force -n --no-deps -p --with-provided --without-provided -A --no-audit --audit -b --build-only -B --checkout-only --normal --clean --incremental --always-checkout --resume -q --quiet -v --verbose --no-logfiles -D -c -lc -e -E -M --upload --link-deps --no-link-deps --download --download-layer --shared --no-shared --install --no-install --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --clean-checkout --check-deps --no-check-deps --attic --no-attic" \
+         "-j --jobs -e -M"
    fi
 }
 
@@ -230,7 +238,8 @@ __bob_graph()
    elif [[ "$prev" = "--destination" ]] ; then
       __bob_complete_dir "$cur"
    else
-      __bob_complete_path "-c -D --destination -e --exclude -f --filename -H --highlight -n --max-depth -t --type -o --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox"
+      __bob_complete_path "-c -D --destination -e --exclude -f --filename -H --highlight -n --max-depth -t --type -o --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox" \
+         "-e --exclude -f --filename -H --highlight -n --max-depth -o"
    fi
 }
 
@@ -503,7 +512,7 @@ __bob_query_scm()
 
 __bob_query_path()
 {
-  __bob_complete_path "-f -q --fail -D -c --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --develop --release"
+  __bob_complete_path "-f -q --fail -D -c --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox --develop --release" "-f"
 }
 
 __bob_query_meta()
