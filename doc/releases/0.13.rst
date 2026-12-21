@@ -190,7 +190,7 @@ Other behavioural changes
   While this can speed up initial builds considerably it comes at the price
   that the sources are sometimes not checked out at all. Bob ``buid``/``dev``
   learned the new ``--always-checkout`` option that accepts a regex for package
-  names whose sources are always checked out. See :ref:`manpage-dev` for mroe
+  names whose sources are always checked out. See :ref:`manpage-dev` for more
   information.
 
 * Jenkins: 'discard builds' deactivated for 'roots'

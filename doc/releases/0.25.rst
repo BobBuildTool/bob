@@ -35,7 +35,7 @@ too::
 
 .. note::
    Managed layers are only supported if the :ref:`policies-managedLayers`
-   policy is set to the new behaviour. This potentiall affects the location of
+   policy is set to the new behaviour. This potentially affects the location of
    layers in the project tree, though.  See the policy for more details.
 
 In the example above, the ``myapp`` layer is cloned via git while the ``bsp``
@@ -152,7 +152,7 @@ Improvements
   now always does an ``MKCOL`` request for the parent directory first.
 
   (:pull:`571`)
-* Added a Dockerfile to the contrib folder. It creates a a Debian based
+* Added a Dockerfile to the contrib folder. It creates a Debian based
   container with bob. It can be used to build bob projects in a container.
 
 Backwards incompatible changes

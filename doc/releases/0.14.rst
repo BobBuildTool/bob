@@ -138,7 +138,7 @@ Bob jenkins
     
   Jenkins does not delete workspaces automatically. He also has no clue if
   the job that is running in an old workspace is compatible or not. Hence
-  we have to make sure ourself that we do not collide with old data in
+  we have to make sure ourselves that we do not collide with old data in
   case of incremental builds.
   
   To pro-actively prevent such clashes every Jenkins server in Bob now
@@ -249,7 +249,7 @@ Dev/build behavioural changes
 * Check all dependencies for input changes
     
   Changing the source code of a tool did not trigger an incremental rebuild of
-  packages that use this tool. Such changes are now taken into account an will
+  packages that use this tool. Such changes are now taken into account and will
   trigger an incremental build (if possible) of affected packages.
 
 Other behavioural changes
@@ -267,7 +267,7 @@ Other behavioural changes
   already in the past) defined that only the first result in the list is taken.
   But it is most likely an error of the user if there is more than one
   reference to the same package. It is also possible that, even if the packages
-  themself are of the same variant, they might provide different dependencies
+  themselves are of the same variant, they might provide different dependencies
   or variables upwards. This is handled but not easily detectable by the user.
 
   Setting the  :ref:`policies-uniqueDependency` policy to the new behavior will

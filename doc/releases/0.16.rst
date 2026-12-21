@@ -135,7 +135,7 @@ Bob project
   on MSYS2 while Visual Studio is running natively. The drawback is that
   debugging of applications does not work because they would need to be
   built with the MS compiler. Error messages are also not understood by VS
-  because the paths emitted by the compier refer to MSYS names and not to
+  because the paths emitted by the compiler refer to MSYS names and not to
   native Windows paths.
 
 Changed behaviour
@@ -171,7 +171,7 @@ Backwards compatible policies
 
   The newly :ref:`configuration-recipes-fingerprintVars` keyword now allows to
   specify the subset of variables that are used. As this defaults to an empty
-  set it would change the behaviour of of fingerprints in existing recipes.
+  set it would change the behaviour of fingerprints in existing recipes.
   This policy hence controls the evaluation of the added
   :ref:`configuration-recipes-fingerprintVars` keyword.
 
