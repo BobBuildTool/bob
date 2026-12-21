@@ -24,13 +24,51 @@ Synopsis
 Description
 -----------
 
-Generate Project Files.
+Generate project files for an IDE. The project files make the sources of a
+package and all its dependencies accessible in the IDE. Building the package
+from the IDE invokes :ref:`bob dev <manpage-dev>` with the same options that
+were used to generate the project.
+
+The ``projectGenerator`` argument selects the IDE. The following generators
+are built into Bob:
+
+* ``eclipseCdt``: Eclipse CDT
+* ``qt-creator``: QtCreator
+* ``vscode``: Visual Studio Code
+* ``vs2019``: Visual Studio 2019 (only available on Windows)
+
+Plugins may provide further generators (see :ref:`extending-generators`). Use
+``--list`` to show all available generators.
+
+The ``package`` argument is the package path of the package for which the
+project is generated. See :ref:`bobpaths(7) <manpage-bobpaths>` for the
+syntax. The path must select exactly one package. All arguments after the
+package are passed to the generator. See the following sections for the
+options of the built-in generators.
+
+Before the project files are generated, the package is built by :ref:`bob dev
+<manpage-dev>`. This makes sure that all sources are checked out and lets the
+generator find the executables of the package. The build options ``-D``,
+``-c``, ``-e``, ``-E``, ``--download``, ``-j`` and the sandbox mode are passed
+to *bob dev*. They are also used whenever the project is built from the IDE.
+By default, the project files are put into the ``projects/<name>`` directory,
+where ``<name>`` is the name of the package.
 
 Options
 -------
 
-``-c CONFIGFILE``
-    Use config File
+The following options must be given before the ``projectGenerator`` argument.
+
+``-h, --help``
+    Show the help message and exit.
+
+``-b``
+    Only build (bob dev -b) before generating project files. No checkout.
+
+    Existing sources are not updated. See the ``--build-only`` option of
+    :ref:`bob dev <manpage-dev>` for details.
+
+.. include:: std-opt-cfg.rst
 
 ``--dev-sandbox``
     Enable development sandboxing.
@@ -40,37 +78,41 @@ Options
     Otherwise the host paths are made read-only.
 
 ``--download MODE``
-    Download from binary archive (yes, no, deps, packages)
+    Download from binary archive (yes, no, deps, packages=<regex>). Defaults to
+    ``no``.
 
     See :ref:`bob-dev(1) <manpage-dev>` for details.
 
-``-D DEFINES``
-    Override default environment variable
-
 ``-e NAME``
-    Preserve environment variable
+    Preserve environment variable. May be given more than once. See
+    :ref:`bob-dev(1) <manpage-dev>` for details.
 
 ``-E``
-    Preserve whole environment
+    Preserve whole environment. See :ref:`bob-dev(1) <manpage-dev>` for
+    details.
 
-``-j, --jobs``
-    Specifies the number of jobs to run simultaneously.
+``-j, --jobs [JOBS]``
+    Specifies the number of jobs to run simultaneously. If given without an
+    argument, as many jobs as there are processors on the machine are run. See
+    :ref:`bob-dev(1) <manpage-dev>` for details.
 
 ``--list``
-    List available Generators
+    List available generators and exit.
 
 ``-n``
-    Do not build (bob dev) before generate project Files. RunTargets may not
-    work
+    Do not build (bob dev) before generating project files. Run targets may not
+    work.
+
+    Without the build, the sources of the packages might be missing and the
+    executables of the package cannot be found. The project may thus be
+    incomplete.
 
 ``--no-sandbox``
     Disable sandboxing. This is the default.
 
-``-b``
-    Do build only (bob dev -b) before generate project Files. No checkout
-
 ``--resume``
-    Resume build where it was previously interrupted
+    Resume build where it was previously interrupted. See
+    :ref:`bob-dev(1) <manpage-dev>` for details.
 
 ``--sandbox``
     Enable partial sandboxing.
@@ -108,20 +150,22 @@ The Eclipse CDT generator has the following specific options. They have to be
 passed on the command line *after* the package name.
 
 ``--buildCfg BUILDCFG``
-    Adds a new buildconfiguration. Format: <Name>::<flags>. Flags are passed
-    to bob dev. See bob dev for a list of availabe flags.
+    Add a new build configuration. Format: <Name>::<flags>. Flags are passed
+    to bob dev. See bob dev for a list of available flags.
 
 ``--destination DEST``
-    Destination of project files.
+    Destination of project files. Defaults to ``projects/NAME``.
 
 ``--exclude EXCLUDES``
-    Packages will be marked as 'exclude from build' in eclipse. Usefull if indexer runs OOM.
+    Packages will be marked as 'exclude from build' in eclipse. Useful if
+    indexer runs OOM.
 
 ``-I ADDITIONAL_INCLUDES``
-    Additional include directories.
+    Additional include directories. They are added recursively, starting from
+    the given directory.
 
 ``--name NAME``
-    Name of project. Default is complete_path_to_package
+    Name of project. Defaults to the name of the package.
 
 ``--overwrite``
     Remove destination folder before generating.
@@ -135,7 +179,7 @@ QtCreator project generator
 
 ::
 
-    bob project qt-project <package> [-h] [-u] [--buildCfg BUILDCFG] [--overwrite]
+    bob project qt-creator <package> [-h] [-u] [--buildCfg BUILDCFG] [--overwrite]
                            [--destination DEST] [--name NAME]
                            [-I ADDITIONAL_INCLUDES] [-f Filter]
                            [--exclude Excludes] [--include Includes] [--kit KIT]
@@ -148,10 +192,11 @@ The QtCreator project generator has the following specific options. They have
 to be passed on the command line *after* the package name.
 
 ``--buildCfg BUILDCFG``
-    Adds a new buildconfiguration. Format: <Name>::<flags>
+    Add a new build configuration. Format: <Name>::<flags>. Flags are passed
+    to bob dev.
 
 ``--destination DEST``
-    Destination of project files
+    Destination of project files. Defaults to ``projects/NAME``.
 
 ``-f Filter, --filter Filter``
     File filter. A regex for matching additional files.
@@ -161,13 +206,14 @@ to be passed on the command line *after* the package name.
 
 ``--include Includes``
     Include package filter. A regex for including only the specified packages in QTCreator.
-    Use single quotes to specify your regex. For exmaple: --include 'foobar-.*'
+    Use single quotes to specify your regex. For example: --include 'foobar-.*'
     You can also mix the Includes with the Excludes. In this case always use the Includes option beforehand.
     For example: --include 'foobar-.*' --exclude 'foobar-baz' This will ensure you only include packages
-    wtih foobar-* but excludes the foobar-baz package.
+    with foobar-* but excludes the foobar-baz package.
 
 ``-I ADDITIONAL_INCLUDES``
-    Additional include directories.
+    Additional include directories. They are added recursively, starting from
+    the given directory.
 
 ``--kit KIT``
     Name of the kit to use for this project.
@@ -181,7 +227,7 @@ to be passed on the command line *after* the package name.
     See the online documentation [#l1]_ for more information.
 
 ``--name NAME``
-    Name of project. Default is complete_path_to_package
+    Name of project. Defaults to the name of the package.
 
 ``--overwrite``
     Remove destination folder before generating.
@@ -204,9 +250,9 @@ Visual Studio Code project generator
 ::
 
     bob project vscode <package> [-h] [--name NAME] [--destination DEST]
-                       [--exclude EXCLUDES]
+                       [--overwrite] [-u] [--exclude EXCLUDES]
                        [--include INCLUDE] [-I ADDITIONAL_INCLUDES]
-                       [-S START_INCLUDES] [--sort]
+                       [-S START_INCLUDES] [-f Filter] [--sort]
 
 The Visual Studio Code generator will generate a single .code-workspace file which could be opened in the Visual Studio Code. 
 
@@ -214,29 +260,64 @@ The Visual Studio Code generator has the following specific options. They have t
 passed on the command line *after* the package name.
 
 ``--name NAME``
-    Name of project. Default is package_name
+    Name of project. Defaults to the name of the package.
 
 ``--destination DEST``
-    Destination of project files.
+    Destination of project files. Defaults to ``projects/NAME``.
+
+``--overwrite``
+    Remove destination folder before generating.
+
+``-u, --update``
+    Update project files. This option is accepted for compatibility with the
+    other generators. The Visual Studio Code generator always writes the
+    complete workspace file.
 
 ``--exclude EXCLUDES``
     Package filter. A regex for excluding packages in VSCode.
 
 ``--include INCLUDE``
     Include package filter. A regex for including only the specified packages in VSCode.
-    Use single quotes to specify your regex. For exmaple: --include 'foobar-.*'
+    Use single quotes to specify your regex. For example: --include 'foobar-.*'
     You can also mix the Includes with the Excludes. In this case always use the Includes option beforehand.
     For example: --include 'foobar-.*' --exclude 'foobar-baz' This will ensure you only include packages
-    wtih foobar-* but excludes the foobar-baz package.
+    with foobar-* but excludes the foobar-baz package.
 
 ``-I ADDITIONAL_INCLUDES``
-    Additional include directories.
+    Additional include directories. They are added recursively, starting from
+    the given directory.
 
 ``-S START_INCLUDES``
     Additional include directories, will be placed at the beginning of the include list.
 
+``-f Filter, --filter Filter``
+    File filter. A regex for matching additional files.
+
 ``--sort``
-    Sort the dependend packages by name (default: unsorted)
+    Sort the dependent packages by name (default: unsorted)
+
+Visual Studio 2019 project generator
+------------------------------------
+
+::
+
+    bob project vs2019 <package> [-h] [--name NAME] [--destination DEST]
+                       [--overwrite] [-u] [--exclude EXCLUDES]
+                       [--include INCLUDE] [-I ADDITIONAL_INCLUDES]
+                       [-S START_INCLUDES] [-f Filter] [--uuid UUID]
+
+The Visual Studio 2019 generator creates a solution (``.sln``) with one
+project for each package. It is only available on Windows. If Bob is run in
+MSYS2, it must be started by the ``msys2_shell.cmd`` script.
+
+The generator supports the same options as the Visual Studio Code generator,
+except ``--sort``. With ``-u``, the build script and the user settings of the
+projects (``.vcxproj.user``) are not overwritten. Additionally, the following
+option is available:
+
+``--uuid UUID``
+    Set the UUID of the solution. By default, a random UUID is generated. The
+    UUIDs of the projects are derived from it.
 
 
 External links
