@@ -198,9 +198,15 @@ __bob_archive()
 
 __bob_clean()
 {
-   __bob_complete_words "--all-unused --attic -c -D --develop --dry-run -f --force
-      -h --help --release --shared -s --src --used -v --verbose --sandbox
-      --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox"
+   if [[ $prev = "-c" || $cur = -c?* ]] ; then
+      __bob_complete_path
+   elif [[ $prev = "-D" ]] ; then
+      COMPREPLY=( )
+   else
+      __bob_complete_words "--all-unused --attic -c -D --develop --dry-run -f
+         --force -h --help --release --shared -s --src --used -v --verbose
+         --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox"
+   fi
 }
 
 __bob_cook()
