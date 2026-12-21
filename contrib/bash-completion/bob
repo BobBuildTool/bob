@@ -263,6 +263,19 @@ __bob_init()
    esac
 }
 
+# Complete the extended options (-o) of "bob jenkins add/set-options".
+__bob_complete_jenkins_options()
+{
+   __bob_complete_words "artifacts.copy jobs.check-deps jobs.clean.post-build
+      jobs.gc.deps.artifacts jobs.gc.deps.builds jobs.gc.root.artifacts
+      jobs.gc.root.builds jobs.isolate jobs.policy jobs.update
+      scm.always-checkout scm.git.shallow scm.git.timeout scm.ignore-hooks
+      scm.poll shared.dir shared.quota" "" "="
+   if [[ audit.meta. == "$cur"* ]] ; then
+      COMPREPLY+=( "audit.meta." )
+   fi
+}
+
 __bob_jenkins_add()
 {
    sandbox="--sandbox"
@@ -280,7 +293,7 @@ __bob_jenkins_add()
                __bob_complete_words "linux msys win32"
                ;;
             -o)
-               __bob_complete_words "artifacts.copy jobs.isolate jobs.policy scm.git.shallow scm.git.timeout scm.ignore-hooks scm.poll shared.dir shared.quota" "" "="
+               __bob_complete_jenkins_options
                ;;
          esac
    esac
@@ -416,7 +429,7 @@ __bob_jenkins_set_options()
                COMPREPLY=( )
                ;;
             -o)
-               __bob_complete_words "artifacts.copy jobs.isolate scm.git.shallow scm.git.timeout scm.ignore-hooks scm.poll shared.dir" "" "="
+               __bob_complete_jenkins_options
                ;;
             *)
                __bob_complete_words "$($bob --color=never jenkins ls 2>/dev/null)"
