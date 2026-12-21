@@ -510,12 +510,12 @@ __bob_status()
 
 __bob_layers_status()
 {
-   __bob_complete_words "-D -v -lc --show-clean --show-overrides"
+   __bob_complete_words "-h --help -D -v --verbose -lc --show-clean --show-overrides"
 }
 
 __bob_layers_update()
 {
-   __bob_complete_words "-D -v -lc --attic --no-attic"
+   __bob_complete_words "-h --help -D -v --verbose -lc --attic --no-attic"
 }
 
 __bob_layers_ls()
@@ -525,7 +525,7 @@ __bob_layers_ls()
     elif [[ "$prev" = "--indent" ]] ; then
         COMPREPLY=( )
     else
-        __bob_complete_words "-D -lc --indent --no-indent --format"
+        __bob_complete_words "-h --help -D -lc --indent --no-indent --format"
     fi
 }
 
