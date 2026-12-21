@@ -227,8 +227,10 @@ __bob_graph()
 {
    if [[ "$prev" = "-t" || "$prev" = "--type" ]] ; then
          __bob_complete_words "d3 dot"
+   elif [[ "$prev" = "--destination" ]] ; then
+      __bob_complete_dir "$cur"
    else
-      __bob_complete_path "-c -D -e --exclude -f --filename -H --highlight -n --max-depth -t --type -o --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox"
+      __bob_complete_path "-c -D --destination -e --exclude -f --filename -H --highlight -n --max-depth -t --type -o --sandbox --no-sandbox --slim-sandbox --dev-sandbox --strict-sandbox"
    fi
 }
 
