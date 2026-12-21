@@ -568,7 +568,7 @@ __bob_subcommands()
       c="${COMP_WORDS[parse_pos]}"
       : $((parse_pos++))
       case "$c" in
-         -C)
+         -C | --directory)
             if [[ $parse_pos -lt $COMP_CWORD ]] ; then
                chroot+=( "${COMP_WORDS[parse_pos]}" )
                : $((parse_pos++))
@@ -593,11 +593,11 @@ __bob_subcommands()
             __bob_complete_dir "${cur:2}" "-C"
             ;;
          -*)
-            __bob_complete_words "-h --help -i --version -C --query
-               --debug --color"
+            __bob_complete_words "-h --help -i --version -C --directory
+               --query --debug --color"
             ;;
          *)
-            if [[ $prev == "-C" ]] ; then
+            if [[ $prev == "-C" || $prev == "--directory" ]] ; then
                __bob_complete_dir "$cur"
             elif [[ $prev == "--query" ]] ; then
                __bob_complete_words "nullset nullglob nullfail"
