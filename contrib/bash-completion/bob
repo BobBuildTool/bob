@@ -687,9 +687,12 @@ if [[ -n ${ZSH_VERSION} ]]; then
 # Top level completion function for zsh.
 __bob()
 {
-    local parse_pos=1 bob="$1" cur="$2" prev="$3"
+    local parse_pos=1 bob="$1" cur prev="$3"
     local sandbox=""
     local words=( "${COMP_WORDS[@]}" ) cword=$COMP_CWORD
+
+   # Do not use $2. The bashcompinit of zsh passes "--" if the word is empty.
+   cur="${words[cword]}"
 
    __bob_subcommands "$__bob_commands"
 }
